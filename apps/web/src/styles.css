@@ -323,6 +323,12 @@ p {
   color: var(--ink);
 }
 
+.field .search-box input {
+  height: 40px;
+  padding-left: 34px;
+  background: var(--paper);
+}
+
 .search-box input:focus {
   background: var(--paper);
   border-color: var(--navy);
@@ -1264,5 +1270,15 @@ textarea:focus {
   .summary dd,
   .facts dd {
     margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 960px) {
+  .stepper li:not(.current) {
+    font-size: 0;
+  }
+
+  .stepper li.current {
+    flex: 3;
   }
 }
