@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SECTOR_SLUGS } from "./sectors.js";
 import { STATES } from "./regions.js";
+import { OPEN_TO_SLUGS } from "./openTo.js";
 
 const STATE_CODES = STATES.map((s) => s.code) as [string, ...string[]];
 
@@ -122,3 +123,62 @@ export type UpdateListingInput = z.infer<typeof updateListingSchema>;
 export const requestStatusSchema = z.object({
   status: z.enum(["read", "accepted", "declined"]),
 });
+
+const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal(""));
+
+export const contactPersonSchema = z.object({
+  name: z.string().trim().min(2, "Enter the contact person's name").max(120),
+  role: optionalText(80),
+  phone: optionalText(20),
+  whatsapp: optionalText(20),
+});
+
+export const publishSchema = z
+  .object({
+    registry_record_id: z.string().uuid().optional(),
+    manual: z
+      .object({
+        legal_name: z.string().trim().min(3, "Enter the full registered name").max(200),
+        entity_type: z.enum(["trust", "society", "section_8", "other"]),
+        state_code: z.enum(STATE_CODES),
+        district: optionalText(120),
+        city: optionalText(120),
+      })
+      .optional(),
+    display_name: z.string().trim().min(2, "Enter a name").max(120),
+    mission: z
+      .string()
+      .trim()
+      .min(40, "Write at least a couple of sentences — this is what other organisations read first")
+      .max(1200),
+    website: z.string().trim().url("Enter a full URL including https://").optional().or(z.literal("")),
+    sectors: z
+      .array(z.enum(SECTOR_SLUGS as [string, ...string[]]))
+      .min(1, "Pick at least one area of work")
+      .max(12, "Pick up to 12"),
+    open_to: z.array(z.enum(OPEN_TO_SLUGS)).max(OPEN_TO_SLUGS.length),
+    open_to_other: optionalText(80),
+    looking_for: optionalText(200),
+    contact: contactPersonSchema,
+    confirm_adult: z.literal(true, { errorMap: () => ({ message: "Confirm you are 18 or older" }) }),
+    contact_consent: z.literal(true, {
+      errorMap: () => ({ message: "Confirm the contact person agreed to share these details" }),
+    }),
+    referral_code: z.string().trim().max(40).optional(),
+  })
+  .refine((d) => !!d.registry_record_id !== !!d.manual, {
+    message: "Pick your NGO from the list, or add it yourself",
+    path: ["registry_record_id"],
+  })
+  .refine((d) => !d.open_to.includes("other") || !!d.open_to_other?.trim(), {
+    message: "Tell us what 'Other' means",
+    path: ["open_to_other"],
+  });
+
+export type PublishInput = z.infer<typeof publishSchema>;
+
+export const acceptInviteSchema = contactPersonSchema.extend({
+  contact_consent: z.literal(true, { errorMap: () => ({ message: "Confirm you agree to be the contact" }) }),
+});
+
+export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;
