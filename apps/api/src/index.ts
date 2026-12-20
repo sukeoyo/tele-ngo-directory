@@ -22,6 +22,14 @@ app.use("*", async (c, next) => {
   return handler(c, next);
 });
 
+// Demo mode accepts any `demo:<email>` token, so only `npm run dev` (which sets ALLOW_DEMO) may serve it.
+app.use("/api/*", async (c, next) => {
+  if (isDemo(c.env) && c.env.ALLOW_DEMO !== "true") {
+    return c.json({ error: "The directory is not set up yet." }, 503);
+  }
+  await next();
+});
+
 app.get("/health", (c) => c.json({ ok: true, mode: isDemo(c.env) ? "demo" : "live" }));
 
 app.get("/api/taxonomy", (c) => {

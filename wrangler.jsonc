@@ -1,0 +1,19 @@
+{
+  // One Worker serves the web app (static files from apps/web/dist) and the API under /api.
+  "name": "tele-ngo-directory",
+  "main": "apps/api/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./apps/web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health"]
+  },
+  "routes": [{ "pattern": "directory.teleupchaar.com", "custom_domain": true }],
+  "vars": {
+    "PAN_PROVIDER": "mock",
+    "ALLOWED_ORIGIN": "https://directory.teleupchaar.com"
+  },
+  // Secrets: set with `npx wrangler secret put <NAME>` or in the Cloudflare dashboard. See README.
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

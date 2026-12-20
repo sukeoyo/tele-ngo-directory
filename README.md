@@ -19,7 +19,7 @@ This is that missing layer: NGOs register themselves, are checked against PAN re
 
 | Layer    | Choice                    | Why                                                   |
 | -------- | ------------------------- | ----------------------------------------------------- |
-| Web      | Vite + React → CF Pages   | Static build, nothing to run                          |
+| Web      | Vite + React              | Static build, served by the same Worker as the API    |
 | API      | Cloudflare Workers + Hono | Free tier; CPU budget excludes network wait           |
 | Database | Supabase Postgres         | Bundles Auth and Storage, which we need anyway        |
 | Auth     | Supabase magic link       | No passwords to leak; the Worker verifies the JWT     |
@@ -96,19 +96,23 @@ npm run build
 
 ## Deploying
 
-**API.** `cd apps/api && npx wrangler login`, then set secrets:
+One Cloudflare Worker serves the web app and the API at `directory.teleupchaar.com`, set up in `wrangler.jsonc` like the main website. Cloudflare deploys every push to `main`.
 
-```bash
-npx wrangler secret put SUPABASE_URL
-npx wrangler secret put SUPABASE_ANON_KEY
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-npx wrangler secret put UPSTASH_REDIS_REST_URL
-npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
-```
+**Connect the repo once.** In the Tele-Upchaar Cloudflare dashboard, open Workers & Pages, choose Create, then Import a repository, and pick `sukeoyo/tele-ngo-directory`. Keep the root directory `/`, set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Cloudflare creates the `directory.teleupchaar.com` record on the first deploy.
 
-Set `ALLOWED_ORIGIN` in `wrangler.toml` to your Pages URL, then `npm run deploy:api`.
+**Build variables** (Settings, Build, Variables), which the web app reads when it is built:
 
-**Web.** Connect the repo to Cloudflare Pages. Build command `npm run build`, output directory `apps/web/dist`, root `/`. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build variables. Edit `apps/web/public/_redirects` so `/api/*` points at your Worker URL.
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+**Secrets** (Settings, Variables and Secrets), which only the Worker reads:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, optional
+
+Until `SUPABASE_URL` is set, the deployed API answers every `/api` request with 503, because demo mode lets anyone sign in as anyone. Only `npm run dev` turns demo mode on, with `--var ALLOW_DEMO:true`.
 
 ## Security model
 

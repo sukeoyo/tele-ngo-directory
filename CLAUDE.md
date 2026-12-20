@@ -5,7 +5,7 @@ Verified directory of Indian NGOs so organisations can find and contact each oth
 ## Layout
 
 - `packages/shared` — zod schemas, sector taxonomy, states, API types. Imported by both apps; never duplicate these lists.
-- `apps/api` — Cloudflare Worker (Hono). Talks to Supabase over PostgREST with the service role key, so every handler authorises itself.
+- `apps/api` — Cloudflare Worker (Hono), configured in the root `wrangler.jsonc`. It serves the built web app and the API. Talks to Supabase over PostgREST with the service role key, so every handler authorises itself.
 - `apps/web` — Vite + React + react-router. Supabase magic-link auth with the anon key.
 - `supabase/migrations` — applied in filename order via the Supabase SQL editor.
 

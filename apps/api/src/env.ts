@@ -8,4 +8,6 @@ export interface Env {
   PAN_API_URL?: string;
   PAN_API_KEY?: string;
   ALLOWED_ORIGIN: string;
+  /** "true" only in local development, where demo mode may run. */
+  ALLOW_DEMO?: string;
 }
