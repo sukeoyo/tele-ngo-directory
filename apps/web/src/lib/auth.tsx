@@ -12,7 +12,10 @@ interface AuthState {
   session: AuthSession | null;
   token: string | undefined;
   email: string | undefined;
-  signIn: (email: string) => Promise<void>;
+  /** Sends a sign-in link that returns to `redirectTo`. In demo mode, signs in at once. */
+  signIn: (email: string, redirectTo?: string) => Promise<void>;
+  /** Leaves for Google and returns to `redirectTo`. In demo mode, signs in as demo@example.org. */
+  signInWithGoogle: (redirectTo?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -48,26 +51,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  function demoSignIn(email: string) {
+    try {
+      localStorage.setItem(DEMO_KEY, email);
+    } catch {
+      /* storage unavailable */
+    }
+    setSession({ email, token: `demo:${email}` });
+  }
+
   const value: AuthState = {
     demo,
     ready,
     session,
     token: session?.token,
     email: session?.email,
-    signIn: async (email) => {
+    signIn: async (email, redirectTo = "/my-ngo") => {
       const normalised = email.trim().toLowerCase();
       if (!supabase) {
-        try {
-          localStorage.setItem(DEMO_KEY, normalised);
-        } catch {
-          /* storage unavailable */
-        }
-        setSession({ email: normalised, token: `demo:${normalised}` });
+        demoSignIn(normalised);
         return;
       }
       const { error } = await supabase.auth.signInWithOtp({
         email: normalised,
-        options: { emailRedirectTo: `${window.location.origin}/dashboard` },
+        options: { emailRedirectTo: `${window.location.origin}${redirectTo}` },
+      });
+      if (error) throw new Error(error.message);
+    },
+    signInWithGoogle: async (redirectTo = "/my-ngo") => {
+      if (!supabase) {
+        demoSignIn("demo@example.org");
+        return;
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}${redirectTo}` },
       });
       if (error) throw new Error(error.message);
     },
