@@ -66,6 +66,17 @@ function seed(): Store {
 
 const db = () => (store ??= seed());
 
+/** Clears the in-memory store so the next request reseeds it. For tests. */
+export function resetDemoStore(): void {
+  store = null;
+}
+
+/** The live rows of one demo table. For tests. */
+export function demoRows(table: string): Row[] {
+  const s = db() as unknown as Record<string, Row[]>;
+  return s[table] ?? [];
+}
+
 function syncPeer(s: Store, orgId: string) {
   const n = s.endorsements.filter((e) => e.endorsed_id === orgId).length;
   s.verifications = s.verifications.filter((v) => !(v.organization_id === orgId && v.check_type === "peer"));

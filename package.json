@@ -13,12 +13,14 @@
     "build": "npm run build --workspace @tele/web",
     "seed": "node --experimental-strip-types --no-warnings scripts/seed.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --experimental-strip-types --no-warnings --test scripts/*.test.mjs",
-    "deploy": "npm run build && wrangler deploy"
+    "test": "node --experimental-strip-types --no-warnings --test scripts/*.test.mjs && vitest run",
+    "deploy": "npm run build && wrangler deploy",
+    "check:sql": "bash scripts/check-migrations.sh"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^5.6.3",
+    "vitest": "^5.1.2",
     "wrangler": "^4.176.0"
   },
   "engines": {
