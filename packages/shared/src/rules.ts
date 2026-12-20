@@ -5,7 +5,11 @@ export const REFERRAL_CAP = 10;
 export const REFERRAL_WAIT_DAYS = 30;
 export const INVITE_DAYS = 7;
 export const CODE_MINUTES = 30;
+/** Where NGOs reach the Tele-Upchaar team. */
+export const TEAM_EMAIL = "teleupchaar@gmail.com";
 export const CODE_ATTEMPTS = 5;
+/** A new code can be asked for this many minutes after the last one. */
+export const CODE_RESEND_MINUTES = 10;
 
 /** Hides an address except its first character and domain: "s****@gmail.com". */
 export function maskEmail(email: string): string {

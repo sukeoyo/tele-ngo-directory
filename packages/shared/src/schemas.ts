@@ -5,6 +5,13 @@ import { OPEN_TO_SLUGS } from "./openTo.js";
 
 const STATE_CODES = STATES.map((s) => s.code) as [string, ...string[]];
 
+/** A website: only http and https, so a link on a profile can never run script. */
+const webAddress = z
+  .string()
+  .trim()
+  .url("Enter a full URL including https://")
+  .refine((v) => /^https?:\/\//i.test(v), "Enter a full URL including https://");
+
 const flag = z.preprocess((v) => v === true || v === "true", z.boolean());
 
 export const searchSchema = z.object({
@@ -34,7 +41,7 @@ export const endorseSchema = z.object({
 export const updateListingSchema = z.object({
   display_name: z.string().trim().min(2).max(120).optional(),
   mission: z.string().trim().min(40).max(1200).optional(),
-  website: z.string().trim().url("Enter a full URL including https://").optional().or(z.literal("")),
+  website: webAddress.optional().or(z.literal("")),
   sectors: z.array(z.enum(SECTOR_SLUGS as [string, ...string[]])).min(1).max(12).optional(),
   open_to: z.array(z.enum(OPEN_TO_SLUGS)).optional(),
   open_to_other: z.string().trim().max(80).optional().or(z.literal("")),
@@ -81,7 +88,7 @@ export const publishSchema = z
       .trim()
       .min(40, "Write at least a couple of sentences — this is what other organisations read first")
       .max(1200),
-    website: z.string().trim().url("Enter a full URL including https://").optional().or(z.literal("")),
+    website: webAddress.optional().or(z.literal("")),
     sectors: z
       .array(z.enum(SECTOR_SLUGS as [string, ...string[]]))
       .min(1, "Pick at least one area of work")

@@ -83,6 +83,8 @@ export interface JoinInfo {
 export interface PublishResponse {
   id: string;
   contact_confirmed: boolean;
+  /** What became of the referral code sent with the listing, or null when none was sent. */
+  referral_status: JoinStatus | null;
 }
 
 export interface ReferralInfo {

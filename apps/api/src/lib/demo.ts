@@ -71,6 +71,11 @@ const UNIQUE: Partial<Record<Table, string[][]>> = {
   contact_codes: [["organization_id"]],
 };
 
+// Unique indexes that cover only some rows, as in the migrations.
+const UNIQUE_WHERE: Partial<Record<Table, (row: Row) => boolean>> = {
+  referrals: (row) => row.removed_at == null,
+};
+
 const SAMPLE_OPEN_TO = [["collaborations", "volunteers"], ["partnerships", "knowledge-sharing"], ["training", "referrals"]];
 
 /** The uncapped team link in demo mode: /join/tele-upchaar. */
@@ -184,11 +189,21 @@ function matcher(params: URLSearchParams): (row: Row) => boolean {
 }
 
 function checkUnique(rows: Row[], table: Table, row: Row, self?: Row) {
+  const covered = UNIQUE_WHERE[table] ?? (() => true);
+  if (!covered(row)) return;
   for (const cols of UNIQUE[table] ?? []) {
     if (cols.some((c) => row[c] == null)) continue;
-    if (rows.some((r) => r !== self && cols.every((c) => r[c] === row[c]))) {
+    if (rows.some((r) => r !== self && covered(r) && cols.every((c) => r[c] === row[c]))) {
       throw new DbError("duplicate key value violates unique constraint", 409);
     }
+  }
+}
+
+/** Mirrors the `referral_cap` trigger of migration 0003. */
+function checkReferralCap(s: Store, referrals: Row[], row: Row) {
+  const cap = s.referral_links.find((l) => l.code === row.code)?.uses_cap;
+  if (cap != null && referrals.filter((r) => r.code === row.code).length >= Number(cap)) {
+    throw new DbError("referral link used up", 400);
   }
 }
 
@@ -295,6 +310,7 @@ export async function demoRequest(path: string, init: RequestInit): Promise<unkn
     for (const r of incoming) {
       const row: Row = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...DEFAULTS[table], ...r };
       checkUnique([...s[table], ...created], table, row);
+      if (table === "referrals") checkReferralCap(s, [...s.referrals, ...created], row);
       created.push(row);
     }
     s[table].push(...created);

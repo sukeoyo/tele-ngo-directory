@@ -1,11 +1,12 @@
 import { Hono } from "hono";
-import { entityTypeFor, publishSchema, stateCodeFor } from "@tele/shared";
-import type { PublishInput, PublishResponse } from "@tele/shared";
+import { TEAM_EMAIL, entityTypeFor, publishSchema, stateCodeFor } from "@tele/shared";
+import type { JoinStatus, PublishInput, PublishResponse } from "@tele/shared";
 import type { Env } from "../env.js";
 import { DbError, eq, insert, remove, select, update } from "../lib/db.js";
 import { getViewer } from "../lib/auth.js";
 import { rateLimit } from "../lib/redis.js";
-import { applyReferral, hasLiveReferral, linkInfo } from "../lib/referrals.js";
+import { sendEmail } from "../lib/email.js";
+import { applyReferral, claimReferral, confirmContact, hasLiveReferral, linkInfo } from "../lib/referrals.js";
 
 export const listings = new Hono<{ Bindings: Env }>();
 
@@ -71,24 +72,40 @@ listings.post("/", async (c) => {
     record = rows[0] ?? null;
     if (!record) return c.json({ error: "We could not find that record. Search again." }, 404);
 
-    const listed = await select<{ id: string; contact_confirmed_at: string | null }[]>(
+    const listed = await select<{ id: string; display_name: string; contact_email: string | null; contact_confirmed_at: string | null }[]>(
       c.env,
       "organizations",
-      `registry_record_id=${eq(record.id)}&select=id,contact_confirmed_at`,
+      `registry_record_id=${eq(record.id)}&select=id,display_name,contact_email,contact_confirmed_at`,
     );
     const existing = listed[0];
     if (existing) {
       // A referred person may take over a listing that nobody has confirmed or referred.
       const canTakeOver = referral?.status === "ok" && !existing.contact_confirmed_at && !(await hasLiveReferral(c.env, existing.id));
-      if (!canTakeOver) {
-        return c.json({ error: "This NGO is already listed. Ask a member to send you their team link.", listed_org_id: existing.id }, 409);
-      }
-      await remove(c.env, "organization_members", `organization_id=${eq(existing.id)}`);
+      const refused = { error: `This NGO is already listed. Ask a member for their team link, or write to ${TEAM_EMAIL} if it is yours.`, listed_org_id: existing.id };
+      if (!canTakeOver) return c.json(refused, 409);
+      // Record the referral first: if the link is used up by now, nothing has changed.
+      const status = await claimReferral(c.env, input.referral_code!, existing.id);
+      if (status !== "ok") return c.json({ ...refused, referral_status: status }, 409);
+
+      await Promise.all([
+        remove(c.env, "organization_members", `organization_id=${eq(existing.id)}`),
+        remove(c.env, "member_invites", `organization_id=${eq(existing.id)}`),
+        remove(c.env, "contact_codes", `organization_id=${eq(existing.id)}`),
+      ]);
       await update(c.env, "organizations", `id=${eq(existing.id)}`, ownFields(input, viewer.email, now));
       await setSectors(c.env, existing.id, input.sectors);
       await insert(c.env, "organization_members", { organization_id: existing.id, user_id: viewer.user_id, email: viewer.email, joined_via: "referral_takeover" }, false);
-      const status = await applyReferral(c.env, input.referral_code!, existing.id);
-      return c.json({ id: existing.id, contact_confirmed: status === "ok" } satisfies PublishResponse, 201);
+      await confirmContact(c.env, existing.id, "referral");
+      if (existing.contact_email && existing.contact_email !== viewer.email) {
+        await sendEmail(c.env, {
+          to: existing.contact_email,
+          subject: `Your listing of ${record.name} was taken over`,
+          text:
+            `Someone invited by an NGO on the Tele-Upchaar NGO Directory has taken over the listing of ${record.name}, ` +
+            `which you had not confirmed. You are no longer a member of it.\n\nIf this is wrong, write to ${TEAM_EMAIL}.`,
+        });
+      }
+      return c.json({ id: existing.id, contact_confirmed: true, referral_status: "ok" } satisfies PublishResponse, 201);
     }
   }
 
@@ -120,6 +137,6 @@ listings.post("/", async (c) => {
   await setSectors(c.env, org.id, input.sectors);
   await insert(c.env, "organization_members", { organization_id: org.id, user_id: viewer.user_id, email: viewer.email, joined_via: "creator" }, false);
 
-  const status = input.referral_code ? await applyReferral(c.env, input.referral_code, org.id) : null;
-  return c.json({ id: org.id, contact_confirmed: status === "ok" } satisfies PublishResponse, 201);
+  const status: JoinStatus | null = input.referral_code ? await applyReferral(c.env, input.referral_code, org.id) : null;
+  return c.json({ id: org.id, contact_confirmed: status === "ok", referral_status: status } satisfies PublishResponse, 201);
 });

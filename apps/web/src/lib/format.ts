@@ -24,4 +24,4 @@ export function initials(name: string): string {
 export const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 /** The team's inbox, until teleupchaar.com receives mail. */
-export const TEAM_EMAIL = "teleupchaar@gmail.com";
+export { TEAM_EMAIL } from "@tele/shared";

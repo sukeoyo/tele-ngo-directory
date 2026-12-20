@@ -1,9 +1,8 @@
 import { Hono } from "hono";
-import { CODE_ATTEMPTS, CODE_MINUTES, maskEmail, verifyCodeSchema } from "@tele/shared";
+import { CODE_ATTEMPTS, CODE_MINUTES, CODE_RESEND_MINUTES, maskEmail, verifyCodeSchema } from "@tele/shared";
 import type { Env } from "../env.js";
 import { eq, insert, remove, select, update } from "../lib/db.js";
 import { getViewer } from "../lib/auth.js";
-import { isDemo } from "../lib/demo.js";
 import { sendEmail } from "../lib/email.js";
 import { rateLimit } from "../lib/redis.js";
 import { confirmContact } from "../lib/referrals.js";
@@ -34,7 +33,23 @@ confirm.post("/email-code", async (c) => {
     return c.json({ error: "Too many codes sent. Try again in an hour." }, 429);
   }
 
+  // Without this wait, asking again would reset the tries, and each code emails the NGO's real address.
+  const last = await select<{ created_at: string }[]>(c.env, "contact_codes", `organization_id=${eq(viewer.org.id)}&select=created_at`);
+  if (last[0] && Date.now() - new Date(last[0].created_at).getTime() < CODE_RESEND_MINUTES * 60_000) {
+    return c.json({ error: `We sent a code less than ${CODE_RESEND_MINUTES} minutes ago. Check that inbox, including spam.` }, 429);
+  }
+
   const code = sixDigitCode();
+  const sent = await sendEmail(c.env, {
+    to: email,
+    subject: `Your code for the Tele-Upchaar NGO Directory: ${code}`,
+    text:
+      `${viewer.org.display_name} is being listed on the Tele-Upchaar NGO Directory.\n\n` +
+      `If you asked for this, give this code to the person setting up the listing: ${code}\n\n` +
+      `It works for ${CODE_MINUTES} minutes. If you did not expect this email, you can ignore it.`,
+  });
+  if (!sent) return c.json({ error: "We could not send the email. Try again later." }, 502);
+
   await remove(c.env, "contact_codes", `organization_id=${eq(viewer.org.id)}`);
   await insert(
     c.env,
@@ -48,15 +63,6 @@ confirm.post("/email-code", async (c) => {
     },
     false,
   );
-  const ok = await sendEmail(c.env, {
-    to: email,
-    subject: `Your code for the Tele-Upchaar NGO Directory: ${code}`,
-    text:
-      `${viewer.org.display_name} is being listed on the Tele-Upchaar NGO Directory.\n\n` +
-      `If you asked for this, give this code to the person setting up the listing: ${code}\n\n` +
-      `It works for ${CODE_MINUTES} minutes. If you did not expect this email, you can ignore it.`,
-  });
-  if (!ok && !isDemo(c.env)) return c.json({ error: "We could not send the email. Try again later." }, 502);
   return c.json({ sent_to: maskEmail(email) });
 });
 
@@ -76,10 +82,12 @@ confirm.post("/email-code/verify", async (c) => {
   if (row.attempts >= CODE_ATTEMPTS) return c.json({ error: "Too many wrong codes. Ask for a new one." }, 429);
   if (new Date(row.expires_at).getTime() <= Date.now()) return c.json({ error: "This code has expired. Ask for a new one." }, 410);
 
-  if ((await sha256(parsed.data.code)) !== row.code_hash) {
-    await update(c.env, "contact_codes", `organization_id=${eq(viewer.org.id)}`, { attempts: row.attempts + 1 });
-    return c.json({ error: "That code is not right." }, 400);
-  }
+  // Take one try before checking, and only if no other request took it first, so guesses sent together still count.
+  const claimed = await update<unknown[]>(c.env, "contact_codes", `organization_id=${eq(viewer.org.id)}&attempts=eq.${row.attempts}`, {
+    attempts: row.attempts + 1,
+  });
+  if (claimed.length === 0) return c.json({ error: "Too many tries at once. Wait a moment and try again." }, 429);
+  if ((await sha256(parsed.data.code)) !== row.code_hash) return c.json({ error: "That code is not right." }, 400);
   await remove(c.env, "contact_codes", `organization_id=${eq(viewer.org.id)}`);
   await confirmContact(c.env, viewer.org.id, "darpan_email");
   return c.json({ contact_confirmed: true });

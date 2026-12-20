@@ -79,14 +79,25 @@ export async function confirmContact(env: Env, orgId: string, via: ConfirmedVia,
   await ensureLink(env, orgId, opensAt);
 }
 
-/** Uses one referral on `orgId`. On "ok" the referral is recorded and the contact confirmed. */
-export async function applyReferral(env: Env, code: string, orgId: string, now = new Date()): Promise<JoinStatus> {
+/** Records one use of `code` for `orgId`. The database refuses a use past the link's cap. */
+export async function claimReferral(env: Env, code: string, orgId: string, now = new Date()): Promise<JoinStatus> {
   const { link, status } = await linkInfo(env, code, now);
   if (!link || status !== "ok") return status;
   if (link.organization_id === orgId) return "unknown";
-  await insert(env, "referrals", { code: link.code, referred_org_id: orgId }, false);
-  await confirmContact(env, orgId, "referral", now);
+  try {
+    await insert(env, "referrals", { code: link.code, referred_org_id: orgId }, false);
+  } catch (err) {
+    if (err instanceof DbError && err.status === 400) return "used_up";
+    throw err;
+  }
   return "ok";
+}
+
+/** Uses one referral on `orgId`. On "ok" the referral is recorded and the contact confirmed. */
+export async function applyReferral(env: Env, code: string, orgId: string, now = new Date()): Promise<JoinStatus> {
+  const status = await claimReferral(env, code, orgId, now);
+  if (status === "ok") await confirmContact(env, orgId, "referral", now);
+  return status;
 }
 
 /** The org's own link, its uses left and the NGOs it brought in. Null until it has a link. */

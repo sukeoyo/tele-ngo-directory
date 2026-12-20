@@ -6,7 +6,8 @@ import { saveReferral } from "../lib/draft.js";
 import { Topbar } from "../components/AppShell.js";
 import { CheckIcon } from "../components/Icons.js";
 
-const REASONS: Record<Exclude<JoinInfo["status"], "ok">, string> = {
+/** Why a referral link cannot be used, for a person who opened or used it. */
+export const REASONS: Record<Exclude<JoinInfo["status"], "ok">, string> = {
   used_up: "This invite link has been used as many times as it can be.",
   not_open: "This invite link does not work yet. NGOs can invite others 30 days after they join.",
   unknown: "This invite link does not work.",

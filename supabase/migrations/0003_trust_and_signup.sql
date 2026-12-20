@@ -116,12 +116,34 @@ create table if not exists referral_links (
 create table if not exists referrals (
   id              uuid primary key default gen_random_uuid(),
   code            text not null references referral_links(code) on delete cascade,
-  referred_org_id uuid not null unique references organizations(id) on delete cascade,
+  referred_org_id uuid not null references organizations(id) on delete cascade,
   created_at      timestamptz not null default now(),
   removed_at      timestamptz
 );
 
 create index if not exists idx_referrals_code on referrals(code);
+-- One live referral per NGO. A removed one stays, as a used place on the link, and frees the NGO.
+create unique index if not exists uq_referrals_live on referrals(referred_org_id) where removed_at is null;
+
+-- The cap is checked here, with the link's row locked, so sign-ups that arrive together cannot pass it.
+create or replace function enforce_referral_cap() returns trigger
+language plpgsql as $$
+declare
+  cap  int;
+  used int;
+begin
+  select uses_cap into cap from referral_links where code = new.code for update;
+  if cap is not null then
+    select count(*) into used from referrals where code = new.code;
+    if used >= cap then
+      raise exception 'referral link used up' using errcode = 'check_violation';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists referral_cap on referrals;
+create trigger referral_cap before insert on referrals for each row execute function enforce_referral_cap();
 
 -- A link a member sends to a teammate. Stored as a hash; works once, for 7 days.
 create table if not exists member_invites (

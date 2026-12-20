@@ -17,7 +17,7 @@ interface InviteRow {
   used_at: string | null;
 }
 
-/** An unused, unexpired invite for this token, or null. */
+/** An unused, unexpired invite for this token whose maker still belongs to the NGO, or null. */
 async function liveInvite(env: Env, token: string): Promise<InviteRow | null> {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const rows = await select<InviteRow[]>(
@@ -27,7 +27,12 @@ async function liveInvite(env: Env, token: string): Promise<InviteRow | null> {
   );
   const row = rows[0];
   if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
-  return row;
+  const maker = await select<unknown[]>(
+    env,
+    "organization_members",
+    `organization_id=${eq(row.organization_id)}&user_id=${eq(row.created_by)}&select=user_id`,
+  );
+  return maker.length ? row : null;
 }
 
 /** Members create links at /api/me/invites. */

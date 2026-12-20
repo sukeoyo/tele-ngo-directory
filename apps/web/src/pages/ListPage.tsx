@@ -14,6 +14,7 @@ import { Picker } from "../components/Labels.js";
 import { ShareButton } from "../components/ShareButton.js";
 import { SignInOptions } from "../components/SignInOptions.js";
 import { Stepper } from "../components/Stepper.js";
+import { REASONS } from "./JoinPage.js";
 
 const STEPS = ["Find your NGO", "Your details", "What you do", "Contact person", "Publish"];
 
@@ -516,12 +517,19 @@ function Done({ result, draft }: { result: PublishResponse; draft: Draft }) {
           <CheckIcon size={12} /> Published
         </span>
         <h1>{draft.display_name} is on the directory</h1>
+        {result.referral_status && result.referral_status !== "ok" && (
+          <p className="notice is-error">Your invite link did not confirm your contact. {REASONS[result.referral_status]}</p>
+        )}
         {result.contact_confirmed ? (
           <p className="muted">Your contact is confirmed. Other NGOs can now see your details and reach you, and you can reach them.</p>
-        ) : (
+        ) : draft.record ? (
           <p className="muted">
             Next, confirm your contact. Until then, others see only the facts from the government record, and you cannot see other NGOs' contact
             details.
+          </p>
+        ) : (
+          <p className="muted">
+            Next, confirm your contact. Until then, your listing is hidden from search, and you cannot see other NGOs' contact details.
           </p>
         )}
         {wantsTeammate && (

@@ -9,12 +9,15 @@ export interface Email {
 
 /**
  * Sends one email through Resend. Returns false when it was not sent.
- * Without RESEND_API_KEY nothing is sent; demo mode prints the email so a code can be read locally.
+ * In demo mode with no RESEND_API_KEY it prints the email instead, so a code can be read locally, and returns true.
  */
 export async function sendEmail(env: Env, email: Email): Promise<boolean> {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) {
-    if (isDemo(env)) console.log(`demo email to ${email.to}: ${email.subject}\n${email.text}`);
-    else console.warn("email skipped: RESEND_API_KEY or MAIL_FROM is not set");
+    if (isDemo(env)) {
+      console.log(`demo email to ${email.to}: ${email.subject}\n${email.text}`);
+      return true;
+    }
+    console.warn("email skipped: RESEND_API_KEY or MAIL_FROM is not set");
     return false;
   }
   const res = await fetch("https://api.resend.com/emails", {

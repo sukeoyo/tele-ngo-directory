@@ -64,3 +64,31 @@ begin
   select string_agg(tablename || '.' || policyname, ', ') into leaks from pg_policies where schemaname = 'public';
   if leaks is not null then raise exception 'row-level security policies still open tables to the browser: %', leaks; end if;
 end $$;
+
+-- The referral cap holds in the database, and a removed referral frees the NGO for a new one.
+do $$
+declare
+  a uuid;
+  b uuid;
+  u uuid;
+begin
+  insert into auth.users (id) values (gen_random_uuid()) returning id into u;
+  insert into organizations (legal_name, display_name, entity_type) values ('Cap Check A', 'A', 'trust') returning id into a;
+  insert into organizations (legal_name, display_name, entity_type) values ('Cap Check B', 'B', 'trust') returning id into b;
+  insert into referral_links (code, admin_user_id, uses_cap, opens_at) values ('cap-check', u, 1, now());
+  insert into referrals (code, referred_org_id) values ('cap-check', a);
+  begin
+    insert into referrals (code, referred_org_id) values ('cap-check', b);
+    raise exception 'a referral link went past its cap';
+  exception when check_violation then null;
+  end;
+
+  insert into referral_links (code, admin_user_id, uses_cap, opens_at) values ('cap-check-2', u, null, now());
+  update referrals set removed_at = now() where referred_org_id = a;
+  insert into referrals (code, referred_org_id) values ('cap-check-2', a);
+  begin
+    insert into referrals (code, referred_org_id) values ('cap-check-2', a);
+    raise exception 'an NGO got two live referrals';
+  exception when unique_violation then null;
+  end;
+end $$;
