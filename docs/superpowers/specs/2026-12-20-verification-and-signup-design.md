@@ -145,7 +145,7 @@ Reports and feedback are stored in the database, and a copy goes to `teleupchaar
 
 ## Relation to the Sprint 0 plan
 
-This design replaces Tasks 2, 3, 4 and 9 of `docs/superpowers/plans/2026-12-20-sprint-0-launch.md` and changes Task 7's email to Web3Forms. Task 8 (one Worker) is done. The plan is rewritten after this design is approved. My call on order: the launch needs the team's referral link, the new sign-up flow and Google sign-in. The registry search is built against a sample file and goes live when the licence is cleared; until then, the first NGOs use "Add it yourself" with the team's link, which confirms their contacts anyway.
+`docs/superpowers/plans/2026-12-20-first-version.md` builds this design. The one-Worker setup is done. My call on order: the launch needs the team's referral link, the new sign-up flow and Google sign-in. The registry search is built against a sample file and goes live when the licence is cleared; until then, the first NGOs use "Add it yourself" with the team's link, which confirms their contacts anyway.
 
 ## Later
 
