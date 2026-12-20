@@ -6,6 +6,8 @@ import { DbError, eq, insert, remove, rpc, select } from "../lib/db.js";
 import { cacheGet, cacheSet, rateLimit } from "../lib/redis.js";
 import { canContact, getViewer } from "../lib/auth.js";
 import { isPublic, loadOrgRow, toProfile } from "../lib/profile.js";
+import { sendEmail } from "../lib/email.js";
+import { siteUrl } from "../lib/referrals.js";
 
 export const ngos = new Hono<{ Bindings: Env }>();
 
@@ -71,10 +73,10 @@ ngos.get("/:id", async (c) => {
 
 /** Both sides need a confirmed contact before they can reach each other. */
 async function reachableTarget(env: Env, id: string) {
-  const rows = await select<{ id: string; open_to_contact: boolean; status: string; contact_confirmed_at: string | null }[]>(
+  const rows = await select<{ id: string; open_to_contact: boolean; status: string; contact_confirmed_at: string | null; contact_email: string | null }[]>(
     env,
     "organizations",
-    `id=${eq(id)}&select=id,open_to_contact,status,contact_confirmed_at`,
+    `id=${eq(id)}&select=id,open_to_contact,status,contact_confirmed_at,contact_email`,
   );
   return rows[0] ?? null;
 }
@@ -108,6 +110,17 @@ ngos.post("/:id/contact", async (c) => {
     subject: parsed.data.subject,
     message: parsed.data.message,
   });
+  // The email says who wrote and where to read it. The message stays in the directory.
+  if (org.contact_email) {
+    await sendEmail(c.env, {
+      to: org.contact_email,
+      subject: `${viewer.org.display_name} sent you a request on the Tele-Upchaar NGO Directory`,
+      text:
+        `${viewer.org.display_name} would like to work with you.\n\n` +
+        `Read their message and reply: ${siteUrl(c.env)}/requests\n\n` +
+        `You get this email because you are the contact for your NGO's listing.`,
+    });
+  }
   return c.json({ id: request!.id, message: "Your request has been sent." }, 201);
 });
 
