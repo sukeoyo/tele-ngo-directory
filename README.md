@@ -1,61 +1,77 @@
 # Tele-Upchaar NGO Directory
 
-A verified directory of Indian NGOs, built so organisations can find each other and collaborate.
+A directory where Indian NGOs find each other and reach out to work together.
 
-Government data about NGOs is reasonably accessible. NGO-to-NGO discovery is not. Existing platforms serve donors (Give.do), compliance (NGO Darpan) or opportunity listings (NGOBOX). None help an organisation working on child nutrition in Bihar find a peer in the next district and actually reach them.
-
-This is that missing layer: NGOs register themselves, are checked against PAN records, and can contact and endorse each other.
+Existing platforms serve donors (Give.do), compliance (NGO Darpan) or opportunity listings (NGOBOX). None help an NGO working on child nutrition in Bihar find a peer in the next district and actually reach them. This directory is that missing piece. It checks each listed NGO against government records, and the NGOs already on it confirm the newcomers by inviting them.
 
 ## What it does
 
-- **Search and filter** by keyword, state and area of work. Verified organisations rank first.
-- **Register** with a five-minute form. The organisation's PAN is verified automatically; a name mismatch flags the listing for review rather than rejecting it.
-- **Sign in** with a one-time email link. The listing registered with that email is linked to the account.
-- **Contact** other organisations. Contact details and collaboration requests are available only to organisations whose own PAN is verified.
-- **Endorse** organisations you have worked with. Endorsements show on the profile and add a "Peer endorsed" badge.
-- **Dashboard** to edit the listing, toggle contact sharing, and accept or decline requests.
+- **Find NGOs** by name, place, area of work, what they are open to (collaborations, volunteers, partnerships and more) and state. Results show as a table, and a row opens the NGO's profile in a side panel.
+- **List an NGO** in five short steps: find it in the government records, describe it, pick its areas of work and what it is open to, name a contact person, and publish. Signing in, with Google or an email link, is the last step.
+- **Reach out** with a WhatsApp button or a request sent through the site. The receiving NGO gets an email and sees the request under Requests.
+- **Invite a teammate** with a link that works once for 7 days. The person who opens it joins the listing and becomes its contact.
+- **Refer an NGO** with the listing's own link. An NGO that joins through it is confirmed at once.
+
+## The trust model
+
+A listing shows two separate facts:
+
+| Label | Means | How it is set |
+| --- | --- | --- |
+| **Verified NGO** | The NGO is in a government record (NGO Darpan, the company register or the FCRA list) | The person picks it from the records while listing |
+| **Contact confirmed** | The person behind the listing belongs to the NGO | A referral, a code sent to the email on the Darpan record, or a call with the Tele-Upchaar team |
+
+What each state allows:
+
+- **Contact confirmed, with or without Verified NGO:** the listing shows in full, ranks first, and can see other NGOs' contact details and send requests.
+- **Verified NGO alone:** the listing shows only the facts from the government record (name, place, type, areas of work). Its own description, website and contact stay hidden until the contact is confirmed.
+- **Neither:** the listing is hidden from search until the contact is confirmed.
+
+Referral links have rules that keep them from being passed around:
+
+- An NGO's link works for 10 NGOs in all. The Tele-Upchaar team's own link has no limit.
+- An NGO that joined through a referral can refer others 30 days after it joined.
+- An NGO can remove one it referred, from Refer an NGO. That clears the other NGO's confirmation if the referral gave it.
+- The listing of a referred NGO shows "Referred by" the NGO that invited it.
+
+There is no paid PAN check. The design is in `docs/superpowers/specs/2026-12-20-verification-and-signup-design.md`.
 
 ## Architecture
 
-| Layer    | Choice                    | Why                                                   |
-| -------- | ------------------------- | ----------------------------------------------------- |
-| Web      | Vite + React              | Static build, served by the same Worker as the API    |
-| API      | Cloudflare Workers + Hono | Free tier; CPU budget excludes network wait           |
-| Database | Supabase Postgres         | Bundles Auth and Storage, which we need anyway        |
-| Auth     | Supabase magic link       | No passwords to leak; the Worker verifies the JWT     |
-| Cache    | Upstash Redis (REST)      | Session cache, search cache, rate limits              |
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Web | Vite and React | Static build, served by the same Worker as the API |
+| API | Cloudflare Workers and Hono | Free tier, and the CPU budget leaves out network waits |
+| Database | Supabase Postgres, Mumbai region | Bundles sign-in, and the free tier is enough |
+| Sign-in | Supabase, with Google or an email link | No passwords to leak. The Worker checks each token |
+| Email | Resend | Sign-in links and request alerts, from the teleupchaar.com domain |
+| Feedback and reports | Web3Forms | Sends to the team's Gmail, as the main website's form does |
 
-Search, filtering and ranking happen in the `search_ngos` SQL function so the Worker does almost no compute.
+Search, filtering and ranking happen in the `search_ngos` SQL function, so the Worker does almost no work.
 
 ```
-packages/shared      Types, sector taxonomy, state list, zod schemas. Shared by API and web.
-apps/api             Cloudflare Worker. REST API.
-apps/web             Vite + React front end.
+packages/shared      Types, areas of work, open-to tags, states, zod schemas and rules. Shared by the API and web.
+apps/api             The Cloudflare Worker: the REST API, and the built web app.
+apps/web             The Vite and React front end.
 supabase/migrations  SQL, applied in filename order.
-scripts/             Seed data and tests.
+scripts/             Admin scripts, the migration check and their tests.
 ```
-
-## Accounts you need
-
-| Service                 | For                                   | Free tier | Sign up                              |
-| ----------------------- | ------------------------------------- | --------- | ------------------------------------ |
-| Supabase                | Postgres, auth, storage               | Yes       | https://supabase.com                 |
-| Cloudflare              | Workers (API) and Pages (web)         | Yes       | https://dash.cloudflare.com/sign-up  |
-| Upstash                 | Redis for cache and rate limits       | Yes       | https://upstash.com                  |
-| PAN verification vendor | Real PAN checks (optional until launch) | No, ~₹2–3 per check | Cashfree, Signzy, Digio or Karza |
-
-Redis is optional: without it the API still works, with no caching or rate limiting. PAN verification runs in mock mode until you configure a vendor.
 
 ## Try it with no accounts
 
-Requires Node 22+.
+Requires Node 22 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. With no Supabase credentials the API serves six sample organisations from memory, PAN checks run against the mock verifier, and sign-in is local: enter `info@example-goonj.org` to act as Goonj, or register a new organisation and sign in with its email. Data resets when the API restarts.
+Open http://localhost:5173. With no Supabase settings the API runs in demo mode:
+
+- **Data:** the directory serves sample NGOs and a sample government list from memory. Everything resets when the API restarts.
+- **Sign-in:** completes at once. The email you type is the account, and "Continue with Google" signs in as `demo@example.org`.
+- **Referrals:** open http://localhost:5173/join/tele-upchaar to list an NGO with the team's referral link.
+- **Email:** codes and other emails print in the API's log instead of being sent.
 
 ## Local setup with real services
 
@@ -64,90 +80,92 @@ cp apps/api/.dev.vars.example apps/api/.dev.vars
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-### 1. Supabase
+1. **Create a Supabase project** in the Mumbai region. Under Project Settings, API, copy the project URL, the `anon` key and the `service_role` key.
+2. **Create the tables.** In the SQL editor, run the files in `supabase/migrations` in filename order. Each one can run again safely.
+3. **Set the addresses.** Under Authentication, URL Configuration, set the site URL to `http://localhost:5173`. Add `http://localhost:5173/**` to the redirect list.
+4. **Turn on Google** under Authentication, Providers, Google, with a client from Google Cloud.
+5. **Connect Resend.** Add `teleupchaar.com` in Resend and copy the DNS records it shows into Cloudflare. Put the Resend key into Supabase under Authentication, SMTP, and into `RESEND_API_KEY`.
+6. **Fill in the settings.** Put the URL and both Supabase keys in `apps/api/.dev.vars`. Put the URL and the **anon key only** in `apps/web/.env.local`.
 
-1. Create a project. Under **Project Settings → API** copy the project URL, the `anon` key and the `service_role` key.
-2. In the SQL editor run `supabase/migrations/0001_init.sql`, then `0002_auth_and_requests.sql`. Both are idempotent.
-3. Under **Authentication → URL Configuration** set the site URL to `http://localhost:5173` and add `http://localhost:5173/dashboard` to the redirect list. Add your production URL later.
-4. Under **Authentication → Providers → Email**, keep magic links on and disable "Confirm email" if you want a single-step sign-in.
-
-Put the URL and both keys in `apps/api/.dev.vars`. Put the URL and the **anon key only** in `apps/web/.env.local`.
-
-### 2. Upstash (optional)
-
-Create a Redis database, copy the REST URL and token into `apps/api/.dev.vars`.
-
-### 3. Run
+Then:
 
 ```bash
-npm run dev        # API on :8787 and web on :5173
-npm run seed       # six sample organisations
+npm run dev
 ```
 
-The web dev server proxies `/api` to the Worker.
+### Settings
 
-### 4. Check
+| Variable | Where | What |
+| --- | --- | --- |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | API | The Supabase project |
+| `SITE_URL` | API | The public address, used in the links the directory hands out |
+| `RESEND_API_KEY`, `MAIL_FROM` | API | Sends request alerts and confirmation codes, from an address such as `Tele-Upchaar Directory <directory@teleupchaar.com>` |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | API, optional | Rate limits and a short search cache. Without them, nothing is rate limited |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Web | Sign-in |
+| `VITE_WEB3FORMS_KEY` | Web, optional | Sends feedback and reports to the team. Without it, the forms open an email instead |
+
+## Admin scripts
+
+Each reads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the environment or `apps/api/.dev.vars`.
+
+```bash
+npm run import:registry -- <file.csv> --source darpan    # load or update a government NGO list
+node scripts/team-link.mjs <user-id> [code]              # make a team member an admin, with an unlimited referral link
+node scripts/confirm-contact.mjs <organization-id>       # confirm a listing's contact after a call
+```
+
+The import expects NGO Darpan's column names. Check the licence of a file before you load it.
+
+## Checks
 
 ```bash
 npm run typecheck
-npm test
+npm test            # the API tests and the script tests
 npm run build
+npm run check:sql   # runs every migration twice on a throwaway Postgres in Docker, then the SQL checks
 ```
 
 ## Deploying
 
-One Cloudflare Worker serves the web app and the API at `directory.teleupchaar.com`, set up in `wrangler.jsonc` like the main website. Cloudflare deploys every push to `main`.
+One Cloudflare Worker serves the web app and the API at `directory.teleupchaar.com`. It is set up in `wrangler.jsonc`, the same way as the main website, and Cloudflare deploys every push to `main`.
 
-**Connect the repo once.** In the Tele-Upchaar Cloudflare dashboard, open Workers & Pages, choose Create, then Import a repository, and pick `sukeoyo/tele-ngo-directory`. Keep the root directory `/`, set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Cloudflare creates the `directory.teleupchaar.com` record on the first deploy.
+**Connect the repo once.**
+1. In the Tele-Upchaar Cloudflare dashboard, open Workers & Pages, choose Create, then Import a repository, and pick `sukeoyo/tele-ngo-directory`.
+2. Keep the root directory `/`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`.
 
-**Build variables** (Settings, Build, Variables), which the web app reads when it is built:
+Cloudflare creates the `directory.teleupchaar.com` record on the first deploy.
 
+**Build variables**, under Settings, Build, Variables. The web app reads these when it is built:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
+- `VITE_WEB3FORMS_KEY`
 
-**Secrets** (Settings, Variables and Secrets), which only the Worker reads:
+**Secrets**, under Settings, Variables and Secrets. Only the Worker reads these:
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
+- `RESEND_API_KEY` and `MAIL_FROM`
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, which are optional
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, optional
+Until `SUPABASE_URL` is set, the deployed API answers every `/api` request with 503, because demo mode lets anyone sign in as anyone. Only `npm run dev` turns demo mode on.
 
-Until `SUPABASE_URL` is set, the deployed API answers every `/api` request with 503, because demo mode lets anyone sign in as anyone. Only `npm run dev` turns demo mode on, with `--var ALLOW_DEMO:true`.
+There is one environment: demo mode on a laptop, and production. Check a new migration with `npm run check:sql` before you run it in the production SQL editor.
 
 ## Security model
 
-- The service role key lives only in the Worker. The browser gets the anon key, which row-level security restricts to public listing data.
-- The Worker verifies every bearer token with Supabase Auth and resolves the caller's organisation server-side. Clients never send an org ID.
-- Contact details are returned only when the viewer's organisation has a verified PAN and the listed organisation has opted in.
-- Full PANs are stored in one column on one table. Verification records hold a masked reference.
-- Registration is rate limited per IP, collaboration requests per organisation.
-- `.gitignore` excludes every `.env*` and `.dev.vars*` file except the `.example` templates. Never commit real keys.
-
-## Verification model
-
-Tiered, and every check is its own row in `verifications`, so the UI can say what was checked instead of showing one badge.
-
-| Tier | Check                                | Cost                   |
-| ---- | ------------------------------------ | ---------------------- |
-| 1    | Organisation PAN via KYC API         | ~₹2–3 per check        |
-| 1    | Darpan ID, self-declared with link   | Free                   |
-| 2    | Peer endorsement from a verified org | Free, scales with use  |
-| 3    | 12A/80G status, financials, visits   | Staff time, later      |
-
-A PAN name mismatch is a flag for review, not a rejection. Organisations routinely operate under a short public name while the PAN carries the full legal name.
-
-## Sector taxonomy
-
-Fixed multi-select list of 25 tags plus "Other", trimmed from NGO Darpan's ~40. "Other" captures free text; when several organisations type the same thing, promote it to a tag in a migration.
-
-The sector filter is OR: selecting Education and Water returns organisations doing either. Organisations tag broadly, so AND returns almost nothing.
+- **Keys:** the service role key lives only in the Worker. The browser gets the anon key, and no table has a row-level security policy that lets it read anything. Every read goes through the Worker.
+- **Identity:** the Worker checks every token with Supabase and works out the caller's NGO itself. A browser never sends an NGO's id to act as it.
+- **Contact details:** they reach only a signed-in member of an NGO whose contact is confirmed, and only for an NGO whose contact is confirmed and that chose to share them.
+- **Government records:** the email on a record is never sent to a browser. It shows masked, as `s****@example.org`.
+- **Codes and links:** confirmation codes and teammate links are stored as hashes. A code expires after 30 minutes or 5 wrong tries, and a teammate link works once, for 7 days.
+- **Rate limits:** publishing, requests and codes are rate limited when Upstash is set.
+- **Secrets:** `.gitignore` excludes every `.env*` and `.dev.vars*` file except the `.example` templates.
 
 ## Not built yet
 
-- Document upload (registration certificate, 12A/80G) to Supabase Storage.
-- Email notification when a collaboration request arrives. Requests currently appear in the dashboard only.
-- Admin review queue for flagged and pending listings.
-- 12A/80G lookup against the income tax portal.
+- Showing who has vouched for an NGO, and confirming a contact through a work email.
+- Hiding a listing automatically after several reports, and a screen for the team to review listings.
+- Bot checks with Cloudflare Turnstile, and error tracking.
+- Sign-in with a WhatsApp code.
+- Uploading registration documents.
 
 ## License
 

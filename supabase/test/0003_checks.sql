@@ -55,3 +55,12 @@ begin
   delete from organizations where legal_name like 'Check %';
   delete from registry_records where source_id = 'CHECK/1';
 end $$;
+
+-- The browser holds the anon key, and every read goes through the Worker, so no table may have a policy.
+do $$
+declare
+  leaks text;
+begin
+  select string_agg(tablename || '.' || policyname, ', ') into leaks from pg_policies where schemaname = 'public';
+  if leaks is not null then raise exception 'row-level security policies still open tables to the browser: %', leaks; end if;
+end $$;

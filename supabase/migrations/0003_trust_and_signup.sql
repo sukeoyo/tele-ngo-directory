@@ -256,6 +256,9 @@ $$;
 drop policy if exists org_public_read on organizations;
 drop policy if exists org_owner_write on organizations;
 drop policy if exists collab_own on collaboration_requests;
+drop policy if exists orgsec_public_read on organization_sectors;
+drop policy if exists verif_public_read on verifications;
+drop policy if exists endorse_public_read on endorsements;
 
 alter table registry_records     enable row level security;
 alter table organization_members enable row level security;
