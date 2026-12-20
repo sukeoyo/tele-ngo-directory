@@ -128,3 +128,9 @@ export interface MeResponse {
   inbox: CollaborationRequest[];
   sent: CollaborationRequest[];
 }
+
+export interface InviteInfo {
+  org_name: string;
+  /** The inviting member's email, masked. */
+  invited_by: string | null;
+}

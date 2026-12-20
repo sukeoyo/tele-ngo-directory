@@ -112,3 +112,5 @@ export const acceptInviteSchema = contactPersonSchema.extend({
 });
 
 export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;
+
+export const verifyCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") });

@@ -10,6 +10,7 @@
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { loadEnv } from "./supabase.mjs";
 
 const SOURCES = new Set(["darpan", "mca", "fcra"]);
 const BATCH = 500;
@@ -75,30 +76,13 @@ export function toRecord(row, source) {
   };
 }
 
-function loadEnv() {
-  try {
-    for (const line of readFileSync(new URL("../apps/api/.dev.vars", import.meta.url), "utf8").split("\n")) {
-      const m = line.match(/^([A-Z_]+)=(.*)$/);
-      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
-    }
-  } catch {
-    /* no .dev.vars: rely on the environment */
-  }
-}
-
 async function main() {
   const [file, flag, source] = process.argv.slice(2);
   if (!file || flag !== "--source" || !SOURCES.has(source)) {
     console.error("Usage: node scripts/import-registry.mjs <file.csv> --source darpan|mca|fcra");
     process.exit(1);
   }
-  loadEnv();
-  const base = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key) {
-    console.error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first.");
-    process.exit(1);
-  }
+  const { base, key } = loadEnv();
 
   const records = parseCsv(readFileSync(file, "utf8")).map((r) => toRecord(r, source)).filter(Boolean);
   const now = new Date().toISOString();

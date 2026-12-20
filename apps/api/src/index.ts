@@ -6,6 +6,8 @@ import type { Env } from "./env.js";
 import { ngos } from "./routes/ngos.js";
 import { listings } from "./routes/listings.js";
 import { registry } from "./routes/registry.js";
+import { invites, myInvites } from "./routes/invites.js";
+import { confirm } from "./routes/confirm.js";
 import { me } from "./routes/me.js";
 import { DbError } from "./lib/db.js";
 import { isDemo } from "./lib/demo.js";
@@ -41,7 +43,10 @@ app.get("/api/taxonomy", (c) => {
 app.route("/api/ngos", ngos);
 app.route("/api/listings", listings);
 app.route("/api", registry);
+app.route("/api/me/invites", myInvites);
+app.route("/api/me/confirm", confirm);
 app.route("/api/me", me);
+app.route("/api/invites", invites);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
