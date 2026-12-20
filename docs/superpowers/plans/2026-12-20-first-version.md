@@ -159,3 +159,11 @@ Turnstile, the keep-alive cron, Sentry, the work-email and vouch routes, hiding 
 - [ ] Update `README.md` (what it does, the trust model, the scripts) and `CLAUDE.md` rules (the two labels; visibility; no PAN; registry email never returned unmasked).
 - [ ] Run `npm run typecheck && npm test && npm run build && npm run check:sql && npx wrangler deploy --dry-run`. All pass.
 - [ ] Commit `docs: describe the trust model and the first version`.
+
+### Task 10: A Figma file that stays in step with the screens
+
+Added at the user's request during the build. Mirrors Keywell's setup (`.claude/rules/dashboard.md`, `figma/tokens.json` and its test).
+
+- [ ] `apps/web/figma/tokens.json` holds the brand colours; `apps/api/test/tokens.test.ts` fails when a `--` colour in `apps/web/src/styles.css` differs from it.
+- [ ] `.claude/rules/web.md` (paths `apps/web/**`): a change to a screen updates its frame in the Figma file "Tele-Upchaar NGO Directory", and the commit names each frame as page / section / frame [node id]. The connector is figma-console-mcp through its Desktop Bridge, on the personal Figma account.
+- [ ] Through the bridge, draw a Brand page from teleupchaar.com (colours, type, mark) and one page per screen (search, panel, sign-up steps, My NGO, Requests, Refer), desktop and phone. Needs the user to open the bridge first.
