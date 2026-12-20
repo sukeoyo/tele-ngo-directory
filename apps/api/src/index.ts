@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { SECTORS, STATES } from "@tele/shared";
+import { OPEN_TO, SECTORS, STATES } from "@tele/shared";
 import type { Env } from "./env.js";
 import { ngos } from "./routes/ngos.js";
-import { register } from "./routes/register.js";
+import { listings } from "./routes/listings.js";
+import { registry } from "./routes/registry.js";
 import { me } from "./routes/me.js";
 import { DbError } from "./lib/db.js";
 import { isDemo } from "./lib/demo.js";
@@ -34,11 +35,12 @@ app.get("/health", (c) => c.json({ ok: true, mode: isDemo(c.env) ? "demo" : "liv
 
 app.get("/api/taxonomy", (c) => {
   c.header("cache-control", "public, max-age=3600");
-  return c.json({ sectors: SECTORS, states: STATES });
+  return c.json({ sectors: SECTORS, states: STATES, open_to: OPEN_TO });
 });
 
 app.route("/api/ngos", ngos);
-app.route("/api/register", register);
+app.route("/api/listings", listings);
+app.route("/api", registry);
 app.route("/api/me", me);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

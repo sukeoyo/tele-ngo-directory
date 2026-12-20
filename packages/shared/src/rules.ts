@@ -1,3 +1,6 @@
+import { STATES } from "./regions.js";
+import type { EntityType } from "./types.js";
+
 export const REFERRAL_CAP = 10;
 export const REFERRAL_WAIT_DAYS = 30;
 export const INVITE_DAYS = 7;
@@ -35,3 +38,26 @@ export function referralStatus(
   if (link.uses_cap !== null && used >= link.uses_cap) return "used_up";
   return "ok";
 }
+
+/** The state code for a state name as government records spell it, or null. */
+export function stateCodeFor(name: string | null | undefined): string | null {
+  const wanted = (name ?? "").trim().toLowerCase().replace(/\s+and\s+/g, " & ");
+  return STATES.find((s) => s.name.toLowerCase() === wanted)?.code ?? null;
+}
+
+/** Reads the NGO type of a government record ("Trust", "Registered Societies…", "…Sec 8/25)"). */
+export function entityTypeFor(ngoType: string | null | undefined): EntityType {
+  const t = (ngoType ?? "").toLowerCase();
+  if (t.includes("trust")) return "trust";
+  if (t.includes("societ")) return "society";
+  if (t.includes("sec 8") || t.includes("section 8") || t.includes("compan")) return "section_8";
+  return "other";
+}
+
+/** A referral code made from the NGO's name: "aashray-7k3m". */
+export function referralCode(name: string, random: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
+  return `${base || "ngo"}-${random}`;
+}
+
+export const REFERRAL_CODE_PATTERN = /^[a-z0-9-]{4,40}$/;

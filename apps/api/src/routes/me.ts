@@ -1,9 +1,11 @@
 import { Hono } from "hono";
-import { requestStatusSchema, updateListingSchema } from "@tele/shared";
-import type { CollaborationRequest, MeResponse } from "@tele/shared";
+import { maskEmail, requestStatusSchema, updateListingSchema } from "@tele/shared";
+import type { CollaborationRequest, MeResponse, MemberSummary } from "@tele/shared";
 import type { Env } from "../env.js";
-import { eq, select, update } from "../lib/db.js";
-import { getViewer } from "../lib/auth.js";
+import { eq, insert, remove, select, update } from "../lib/db.js";
+import { canContact, getViewer } from "../lib/auth.js";
+import { loadOrgRow, toProfile } from "../lib/profile.js";
+import { referralInfo } from "../lib/referrals.js";
 
 export const me = new Hono<{ Bindings: Env }>();
 
@@ -45,35 +47,30 @@ me.get("/", async (c) => {
   }
 
   const orgId = viewer.org.id;
-  const [orgRows, inbox, sent] = await Promise.all([
-    select<Record<string, unknown>[]>(
-      c.env,
-      "organizations",
-      `id=${eq(orgId)}&select=id,display_name,legal_name,mission,state_code,district,operates_pan_india,` +
-        `year_established,website,status,open_to_contact,contact_email,contact_person,contact_phone,` +
-        `organization_sectors(sector_slug),verifications(check_type,status,checked_at,expires_at),` +
-        `endorsements!endorsed_id(id)`,
-    ),
+  const [row, members, inbox, sent] = await Promise.all([
+    loadOrgRow(c.env, orgId),
+    select<MemberSummary[]>(c.env, "organization_members", `organization_id=${eq(orgId)}&select=email,joined_via,created_at`),
     select<RequestRow[]>(c.env, "collaboration_requests", `to_org_id=${eq(orgId)}&select=${REQUEST_SELECT}&order=created_at.desc&limit=100`),
     select<RequestRow[]>(c.env, "collaboration_requests", `from_org_id=${eq(orgId)}&select=${REQUEST_SELECT}&order=created_at.desc&limit=100`),
   ]);
-
-  const row = orgRows[0];
   if (!row) return c.json({ error: "Not found" }, 404);
 
-  const sectors = (row.organization_sectors as { sector_slug: string }[]).map((s) => s.sector_slug);
-  const verifications = row.verifications as MeResponse["org"] extends infer O ? O extends { verifications: infer V } ? V : never : never;
-  const endorsementCount = (row.endorsements as unknown[]).length;
-  const { organization_sectors, endorsements, ...rest } = row;
+  let darpanEmail: string | null = null;
+  if (row.registry_record_id) {
+    const records = await select<{ email: string | null }[]>(c.env, "registry_records", `id=${eq(row.registry_record_id)}&select=email`);
+    darpanEmail = records[0]?.email ? maskEmail(records[0].email) : null;
+  }
 
   const body: MeResponse = {
     email: viewer.email,
     org: {
-      ...(rest as Omit<NonNullable<MeResponse["org"]>, "sectors" | "verified_checks" | "endorsement_count" | "verifications">),
-      sectors,
-      verifications,
-      verified_checks: verifications.filter((v) => v.status === "verified").map((v) => v.check_type),
-      endorsement_count: endorsementCount,
+      ...(await toProfile(c.env, row, viewer)),
+      status: row.status,
+      open_to_contact: row.open_to_contact,
+      contact_confirmed_via: row.contact_confirmed_via,
+      darpan_email_masked: darpanEmail,
+      members,
+      referral: row.contact_confirmed_at ? await referralInfo(c.env, orgId) : null,
     },
     inbox: inbox.map(toRequest),
     sent: sent.map(toRequest),
@@ -89,13 +86,16 @@ me.patch("/", async (c) => {
   if (!parsed.success) {
     return c.json({ error: "Some details need fixing", issues: parsed.error.issues }, 400);
   }
-  const patch = Object.fromEntries(
-    Object.entries(parsed.data).map(([k, v]) => [k, v === "" ? null : v]),
-  );
-  if (Object.keys(patch).length === 0) return c.json({ error: "Nothing to update" }, 400);
+  const { sectors, ...fields } = parsed.data;
+  const patch = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === "" ? null : v]));
+  if (Object.keys(patch).length === 0 && !sectors) return c.json({ error: "Nothing to update" }, 400);
 
-  const [row] = await update<Record<string, unknown>[]>(c.env, "organizations", `id=${eq(viewer.org.id)}`, patch);
-  return c.json(row ?? {});
+  if (Object.keys(patch).length) await update(c.env, "organizations", `id=${eq(viewer.org.id)}`, patch);
+  if (sectors) {
+    await remove(c.env, "organization_sectors", `organization_id=${eq(viewer.org.id)}`);
+    await insert(c.env, "organization_sectors", sectors.map((sector_slug) => ({ organization_id: viewer.org!.id, sector_slug })), false);
+  }
+  return c.json({ ok: true });
 });
 
 me.patch("/requests/:id", async (c) => {
@@ -112,5 +112,30 @@ me.patch("/requests/:id", async (c) => {
     { status: parsed.data.status, ...(parsed.data.status === "read" ? { read_at: new Date().toISOString() } : {}) },
   );
   if (rows.length === 0) return c.json({ error: "Not found" }, 404);
+  return c.json({ ok: true });
+});
+
+/** Removes an NGO this listing referred. A confirmation that came from that referral goes with it. */
+me.delete("/referrals/:orgId", async (c) => {
+  const viewer = await getViewer(c);
+  if (!canContact(viewer)) return c.json({ error: "Only a confirmed NGO has referrals." }, 403);
+
+  const links = await select<{ code: string }[]>(c.env, "referral_links", `organization_id=${eq(viewer.org.id)}&select=code`);
+  const code = links[0]?.code;
+  if (!code) return c.json({ error: "Not found" }, 404);
+
+  const referredId = c.req.param("orgId");
+  const removed = await update<{ id: string }[]>(
+    c.env,
+    "referrals",
+    `code=${eq(code)}&referred_org_id=${eq(referredId)}&removed_at=is.null`,
+    { removed_at: new Date().toISOString() },
+  );
+  if (removed.length === 0) return c.json({ error: "Not found" }, 404);
+
+  await update(c.env, "organizations", `id=${eq(referredId)}&contact_confirmed_via=eq.referral`, {
+    contact_confirmed_at: null,
+    contact_confirmed_via: null,
+  });
   return c.json({ ok: true });
 });

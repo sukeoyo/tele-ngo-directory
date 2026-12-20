@@ -1,14 +1,15 @@
 import type { Context } from "hono";
+import type { OrgStatus } from "@tele/shared";
 import type { Env } from "../env.js";
-import { rpc, select } from "./db.js";
+import { eq, select } from "./db.js";
 import { cacheGet, cacheSet } from "./redis.js";
 import { isDemo } from "./demo.js";
 
 export interface ViewerOrg {
   id: string;
   display_name: string;
-  status: "pending" | "active" | "flagged" | "suspended";
-  pan_verified: boolean;
+  status: OrgStatus;
+  contact_confirmed: boolean;
 }
 
 export interface Viewer {
@@ -36,25 +37,43 @@ async function fetchUser(env: Env, token: string): Promise<SupabaseUser | null> 
   return user?.id ? user : null;
 }
 
-async function loadOrg(env: Env, userId: string, email: string): Promise<ViewerOrg | null> {
-  const orgId = await rpc<string | null>(env, "claim_organization", {
-    p_user_id: userId,
-    p_email: email,
-  });
+/** The listing this person belongs to, read on every request so a confirmation shows at once. */
+export async function loadOrg(env: Env, userId: string): Promise<ViewerOrg | null> {
+  const members = await select<{ organization_id: string }[]>(
+    env,
+    "organization_members",
+    `user_id=${eq(userId)}&select=organization_id`,
+  );
+  const orgId = members[0]?.organization_id;
   if (!orgId) return null;
 
-  const rows = await select<
-    { id: string; display_name: string; status: ViewerOrg["status"]; verifications: { check_type: string; status: string }[] }[]
-  >(env, "organizations", `id=eq.${orgId}&select=id,display_name,status,verifications(check_type,status)`);
+  const rows = await select<{ id: string; display_name: string; status: OrgStatus; contact_confirmed_at: string | null }[]>(
+    env,
+    "organizations",
+    `id=${eq(orgId)}&select=id,display_name,status,contact_confirmed_at`,
+  );
   const row = rows[0];
   if (!row) return null;
+  return { id: row.id, display_name: row.display_name, status: row.status, contact_confirmed: row.contact_confirmed_at != null };
+}
 
-  return {
-    id: row.id,
-    display_name: row.display_name,
-    status: row.status,
-    pan_verified: row.verifications.some((v) => v.check_type === "pan" && v.status === "verified"),
-  };
+async function identify(c: Context<{ Bindings: Env }>, token: string): Promise<{ user_id: string; email: string } | null> {
+  if (isDemo(c.env)) {
+    if (!token.startsWith("demo:")) return null;
+    const email = token.slice(5).toLowerCase();
+    return { user_id: `demo-${email}`, email };
+  }
+  if (!c.env.SUPABASE_ANON_KEY) return null;
+
+  const key = await tokenKey(token);
+  const cached = await cacheGet<{ user_id: string; email: string }>(c.env, key);
+  if (cached) return cached;
+
+  const user = await fetchUser(c.env, token);
+  if (!user?.email) return null;
+  const identity = { user_id: user.id, email: user.email.toLowerCase() };
+  await cacheSet(c.env, key, identity, 60);
+  return identity;
 }
 
 export async function getViewer(c: Context<{ Bindings: Env }>): Promise<Viewer | null> {
@@ -62,29 +81,12 @@ export async function getViewer(c: Context<{ Bindings: Env }>): Promise<Viewer |
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
 
-  if (isDemo(c.env)) {
-    if (!token.startsWith("demo:")) return null;
-    const email = token.slice(5).toLowerCase();
-    return { user_id: `demo-${email}`, email, org: await loadOrg(c.env, `demo-${email}`, email) };
-  }
-  if (!c.env.SUPABASE_ANON_KEY) return null;
-
-  const key = await tokenKey(token);
-  const cached = await cacheGet<Viewer>(c.env, key);
-  if (cached) return cached;
-
-  const user = await fetchUser(c.env, token);
-  if (!user?.email) return null;
-
-  const viewer: Viewer = {
-    user_id: user.id,
-    email: user.email.toLowerCase(),
-    org: await loadOrg(c.env, user.id, user.email.toLowerCase()),
-  };
-  await cacheSet(c.env, key, viewer, 60);
-  return viewer;
+  const identity = await identify(c, token);
+  if (!identity) return null;
+  return { ...identity, org: await loadOrg(c.env, identity.user_id) };
 }
 
+/** An NGO may see contact details, send requests, endorse and refer once its contact is confirmed. */
 export function canContact(viewer: Viewer | null): viewer is Viewer & { org: ViewerOrg } {
-  return Boolean(viewer?.org?.pan_verified) && viewer!.org!.status !== "suspended";
+  return Boolean(viewer?.org?.contact_confirmed) && viewer!.org!.status === "active";
 }

@@ -11,11 +11,11 @@
     "dev:web": "npm run dev --workspace @tele/web",
     "dev": "npm run dev:api & npm run dev:web; wait",
     "build": "npm run build --workspace @tele/web",
-    "seed": "node --experimental-strip-types --no-warnings scripts/seed.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --experimental-strip-types --no-warnings --test scripts/*.test.mjs && vitest run",
+    "test": "node --test scripts/*.test.mjs && vitest run",
     "deploy": "npm run build && wrangler deploy",
-    "check:sql": "bash scripts/check-migrations.sh"
+    "check:sql": "bash scripts/check-migrations.sh",
+    "import:registry": "node scripts/import-registry.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

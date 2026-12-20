@@ -11,7 +11,6 @@
   },
   "routes": [{ "pattern": "directory.teleupchaar.com", "custom_domain": true }],
   "vars": {
-    "PAN_PROVIDER": "mock",
     "ALLOWED_ORIGIN": "https://directory.teleupchaar.com"
   },
   // Secrets: set with `npx wrangler secret put <NAME>` or in the Cloudflare dashboard. See README.

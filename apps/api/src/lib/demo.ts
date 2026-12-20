@@ -1,65 +1,134 @@
-import { SAMPLE_ORGS } from "@tele/shared";
+import { REFERRAL_CAP, SAMPLE_ORGS, SAMPLE_REGISTRY, referralCode } from "@tele/shared";
 import type { Env } from "../env.js";
 import { DbError } from "./errors.js";
 
 // In-memory stand-in for PostgREST so the app runs with no accounts. Resets when the Worker restarts.
+// search_ngos and search_registry mirror supabase/migrations/0003_trust_and_signup.sql.
 
 type Row = Record<string, unknown>;
 
-interface Store {
-  organizations: Row[];
-  organization_sectors: Row[];
-  verifications: Row[];
-  endorsements: Row[];
-  collaboration_requests: Row[];
-}
+const TABLES = [
+  "organizations",
+  "organization_sectors",
+  "endorsements",
+  "collaboration_requests",
+  "registry_records",
+  "organization_members",
+  "admins",
+  "referral_links",
+  "referrals",
+  "member_invites",
+  "contact_codes",
+] as const;
 
-const DEFAULTS: Partial<Record<keyof Store, Row>> = {
-  organizations: { owner_id: null, open_to_contact: true, registration_number: null, darpan_id: null, contact_person: null, contact_phone: null, website: null, district: null, other_sector_note: null },
-  verifications: { status: "pending", provider: null, reference: null, notes: null, raw_response: null, checked_at: null, expires_at: null },
+type Table = (typeof TABLES)[number];
+type Store = Record<Table, Row[]>;
+
+const DEFAULTS: Partial<Record<Table, Row>> = {
+  organizations: {
+    owner_id: null,
+    open_to_contact: true,
+    registration_number: null,
+    darpan_id: null,
+    pan: null,
+    contact_email: null,
+    contact_person: null,
+    contact_phone: null,
+    contact_role: null,
+    contact_whatsapp: null,
+    website: null,
+    district: null,
+    city: null,
+    other_sector_note: null,
+    registry_record_id: null,
+    contact_confirmed_at: null,
+    contact_confirmed_via: null,
+    open_to: [],
+    open_to_other: null,
+    looking_for: null,
+    status: "active",
+    operates_pan_india: false,
+    year_established: null,
+  },
   endorsements: { note: null },
   collaboration_requests: { status: "sent", read_at: null },
+  referral_links: { organization_id: null, admin_user_id: null, uses_cap: null },
+  referrals: { removed_at: null },
+  member_invites: { used_at: null, used_by: null },
+  contact_codes: { attempts: 0 },
 };
 
-const UNIQUE: Record<string, string[][]> = {
-  organizations: [["pan"]],
+// Columns that are unique when not null, as in the migrations.
+const UNIQUE: Partial<Record<Table, string[][]>> = {
+  organizations: [["pan"], ["registry_record_id"]],
   organization_sectors: [["organization_id", "sector_slug"]],
-  verifications: [["organization_id", "check_type"]],
   endorsements: [["endorser_id", "endorsed_id"]],
+  registry_records: [["source", "source_id"]],
+  organization_members: [["organization_id", "user_id"], ["user_id"]],
+  referral_links: [["code"], ["organization_id"]],
+  referrals: [["referred_org_id"]],
+  member_invites: [["token_hash"]],
+  contact_codes: [["organization_id"]],
 };
+
+const SAMPLE_OPEN_TO = [["collaborations", "volunteers"], ["partnerships", "knowledge-sharing"], ["training", "referrals"]];
+
+/** The uncapped team link in demo mode: /join/tele-upchaar. */
+export const DEMO_TEAM_CODE = "tele-upchaar";
 
 let store: Store | null = null;
 
 export const isDemo = (env: Env) => !env.SUPABASE_URL;
 
 function seed(): Store {
-  const s: Store = { organizations: [], organization_sectors: [], verifications: [], endorsements: [], collaboration_requests: [] };
+  const s = Object.fromEntries(TABLES.map((t) => [t, [] as Row[]])) as Store;
   const now = new Date().toISOString();
-  for (const { sectors, verified, ...org } of SAMPLE_ORGS) {
+
+  for (const r of SAMPLE_REGISTRY) {
+    s.registry_records.push({ id: crypto.randomUUID(), source: "darpan", fields_of_work: [], refreshed_at: now, ...r });
+  }
+
+  SAMPLE_ORGS.forEach(({ sectors, in_registry, ...org }, i) => {
     const id = crypto.randomUUID();
+    let registry_record_id: string | null = null;
+    if (in_registry) {
+      registry_record_id = crypto.randomUUID();
+      s.registry_records.push({
+        id: registry_record_id,
+        source: "darpan",
+        source_id: `DEMO/S${i}`,
+        name: org.legal_name,
+        city: org.district,
+        state_name: null,
+        ngo_type: org.entity_type,
+        email: null,
+        fields_of_work: [],
+        refreshed_at: now,
+      });
+    }
     s.organizations.push({
+      ...DEFAULTS.organizations,
       id,
       ...org,
-      registration_number: null,
-      darpan_id: verified.includes("darpan") ? "DL/2017/0123456" : null,
-      contact_phone: null,
-      other_sector_note: null,
-      owner_id: null,
-      status: "active",
-      open_to_contact: true,
+      city: org.district,
+      registry_record_id,
+      contact_confirmed_at: now,
+      contact_confirmed_via: "team",
+      open_to: SAMPLE_OPEN_TO[i % SAMPLE_OPEN_TO.length],
       created_at: now,
       updated_at: now,
     });
     for (const sector_slug of sectors) s.organization_sectors.push({ organization_id: id, sector_slug });
-    for (const check_type of verified) {
-      s.verifications.push({ id: crypto.randomUUID(), organization_id: id, check_type, status: "verified", provider: "seed", reference: null, notes: null, checked_at: now, expires_at: null, created_at: now });
-    }
-  }
+    s.organization_members.push({ organization_id: id, user_id: `demo-${org.contact_email}`, email: org.contact_email, joined_via: "team", created_at: now });
+    s.referral_links.push({ code: referralCode(org.display_name, "demo"), organization_id: id, admin_user_id: null, uses_cap: REFERRAL_CAP, opens_at: now, created_at: now });
+  });
+
+  s.referral_links.push({ code: DEMO_TEAM_CODE, organization_id: null, admin_user_id: "demo-admin", uses_cap: null, opens_at: now, created_at: now });
+
   const [pratham, goonj, sewa] = s.organizations;
   if (pratham && goonj && sewa) {
     s.endorsements.push({ id: crypto.randomUUID(), endorser_id: pratham.id, endorsed_id: goonj.id, note: "Ran joint relief camps in Bihar in 2024.", created_at: now });
     s.endorsements.push({ id: crypto.randomUUID(), endorser_id: sewa.id, endorsed_id: goonj.id, note: null, created_at: now });
-    syncPeer(s, goonj.id as string);
   }
   return s;
 }
@@ -73,16 +142,7 @@ export function resetDemoStore(): void {
 
 /** The live rows of one demo table. For tests. */
 export function demoRows(table: string): Row[] {
-  const s = db() as unknown as Record<string, Row[]>;
-  return s[table] ?? [];
-}
-
-function syncPeer(s: Store, orgId: string) {
-  const n = s.endorsements.filter((e) => e.endorsed_id === orgId).length;
-  s.verifications = s.verifications.filter((v) => !(v.organization_id === orgId && v.check_type === "peer"));
-  if (n > 0) {
-    s.verifications.push({ id: crypto.randomUUID(), organization_id: orgId, check_type: "peer", status: "verified", provider: "peer", reference: String(n), notes: null, checked_at: new Date().toISOString(), expires_at: null, created_at: new Date().toISOString() });
-  }
+  return db()[table as Table] ?? [];
 }
 
 const name = (s: Store, id: unknown) => {
@@ -90,12 +150,11 @@ const name = (s: Store, id: unknown) => {
   return org ? { display_name: org.display_name } : null;
 };
 
-function embed(s: Store, table: string, row: Row): Row {
+function embed(s: Store, table: Table, row: Row): Row {
   if (table === "organizations") {
     return {
       ...row,
       organization_sectors: s.organization_sectors.filter((x) => x.organization_id === row.id),
-      verifications: s.verifications.filter((x) => x.organization_id === row.id),
       endorsements: s.endorsements
         .filter((x) => x.endorsed_id === row.id)
         .map((e) => ({ ...e, endorser: name(s, e.endorser_id) })),
@@ -119,64 +178,86 @@ function matcher(params: URLSearchParams): (row: Row) => boolean {
       const set = new Set(value.replace(/^\(|\)$/g, "").split(","));
       tests.push((r) => set.has(String(r[key])));
     } else if (op === "is" && value === "null") tests.push((r) => r[key] == null);
+    else throw new DbError(`Demo store does not support ${op}`, 400);
   }
   return (row) => tests.every((t) => t(row));
 }
 
-function checkUnique(s: Store, table: keyof Store, row: Row) {
+function checkUnique(rows: Row[], table: Table, row: Row, self?: Row) {
   for (const cols of UNIQUE[table] ?? []) {
-    if (s[table].some((r) => cols.every((c) => r[c] === row[c]))) {
+    if (cols.some((c) => row[c] == null)) continue;
+    if (rows.some((r) => r !== self && cols.every((c) => r[c] === row[c]))) {
       throw new DbError("duplicate key value violates unique constraint", 409);
     }
   }
 }
 
-function search(s: Store, a: Record<string, unknown>): Row[] {
-  const q = String(a.p_query ?? "").toLowerCase();
-  const sectors = Array.isArray(a.p_sectors) && a.p_sectors.length ? new Set(a.p_sectors as string[]) : null;
-  const panVerified = (id: unknown) => s.verifications.some((v) => v.organization_id === id && v.check_type === "pan" && v.status === "verified");
+const contains = (value: unknown, q: string) => String(value ?? "").toLowerCase().includes(q);
+
+function searchRegistry(s: Store, a: Record<string, unknown>): Row[] {
+  const q = String(a.p_query ?? "").trim().toLowerCase();
+  if (q.length < 2) return [];
+  return s.registry_records
+    .filter((r) => contains(r.name, q))
+    .sort(
+      (x, y) =>
+        Number(String(y.name).toLowerCase().startsWith(q)) - Number(String(x.name).toLowerCase().startsWith(q)) ||
+        String(x.name).localeCompare(String(y.name)),
+    )
+    .slice(0, Math.min(Math.max(Number(a.p_limit ?? 10), 1), 10))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      city: r.city ?? null,
+      state_name: r.state_name ?? null,
+      ngo_type: r.ngo_type ?? null,
+      listed_org_id: s.organizations.find((o) => o.registry_record_id === r.id)?.id ?? null,
+    }));
+}
+
+function searchNgos(s: Store, a: Record<string, unknown>): Row[] {
+  const q = String(a.p_query ?? "").trim().toLowerCase();
+  const list = (v: unknown) => (Array.isArray(v) && v.length ? new Set(v as string[]) : null);
+  const sectors = list(a.p_sectors);
+  const openTo = list(a.p_open_to);
+  const confirmed = (o: Row) => o.contact_confirmed_at != null;
+  const verified = (o: Row) => o.registry_record_id != null;
   const endorsements = (id: unknown) => s.endorsements.filter((e) => e.endorsed_id === id).length;
+  const shownName = (o: Row) => String(confirmed(o) ? o.display_name : o.legal_name);
 
   const rows = s.organizations
-    .filter((o) => ["active", "flagged"].includes(String(o.status)))
-    .filter((o) => !q || String(o.display_name).toLowerCase().includes(q) || String(o.mission ?? "").toLowerCase().includes(q))
+    .filter((o) => o.status === "active" && (confirmed(o) || verified(o)))
+    .filter((o) => !q || contains(o.legal_name, q) || (confirmed(o) && (contains(o.display_name, q) || contains(o.mission, q))))
     .filter((o) => !a.p_state || o.state_code === a.p_state || o.operates_pan_india === true)
-    .filter((o) => !a.p_district || String(o.district ?? "").toLowerCase() === String(a.p_district).toLowerCase())
     .filter((o) => !sectors || s.organization_sectors.some((x) => x.organization_id === o.id && sectors.has(String(x.sector_slug))))
-    .filter((o) => !a.p_verified_only || panVerified(o.id))
-    .sort((x, y) =>
-      Number(panVerified(y.id)) - Number(panVerified(x.id)) ||
-      endorsements(y.id) - endorsements(x.id) ||
-      String(x.display_name).localeCompare(String(y.display_name)),
+    .filter((o) => !openTo || (confirmed(o) && (o.open_to as string[]).some((t) => openTo.has(t))))
+    .filter((o) => !a.p_verified_ngo || verified(o))
+    .filter((o) => !a.p_confirmed || confirmed(o))
+    .sort(
+      (x, y) =>
+        Number(confirmed(y)) - Number(confirmed(x)) ||
+        Number(verified(y)) - Number(verified(x)) ||
+        endorsements(y.id) - endorsements(x.id) ||
+        shownName(x).localeCompare(shownName(y)),
     );
 
-  const limit = Math.min(Number(a.p_limit ?? 20), 100);
+  const limit = Math.min(Math.max(Number(a.p_limit ?? 20), 1), 100);
   const offset = Math.max(Number(a.p_offset ?? 0), 0);
   return rows.slice(offset, offset + limit).map((o) => ({
     id: o.id,
-    display_name: o.display_name,
-    mission: o.mission,
-    state_code: o.state_code,
-    district: o.district,
-    operates_pan_india: o.operates_pan_india,
-    year_established: o.year_established,
-    website: o.website,
-    status: o.status,
+    display_name: shownName(o),
+    city: o.city ?? null,
+    district: o.district ?? null,
+    state_code: o.state_code ?? null,
+    operates_pan_india: o.operates_pan_india ?? false,
     sectors: s.organization_sectors.filter((x) => x.organization_id === o.id).map((x) => x.sector_slug).sort(),
-    verified_checks: s.verifications.filter((v) => v.organization_id === o.id && v.status === "verified").map((v) => v.check_type).sort(),
+    open_to: confirmed(o) ? o.open_to : [],
+    verified_ngo: verified(o),
+    contact_confirmed: confirmed(o),
     endorsement_count: endorsements(o.id),
+    mission: confirmed(o) ? o.mission : null,
     total_count: rows.length,
   }));
-}
-
-function claim(s: Store, a: Record<string, unknown>): string | null {
-  const owned = s.organizations.find((o) => o.owner_id === a.p_user_id);
-  if (owned) return owned.id as string;
-  const email = String(a.p_email ?? "").toLowerCase();
-  const org = s.organizations.find((o) => String(o.contact_email).toLowerCase() === email && o.owner_id == null);
-  if (!org) return null;
-  org.owner_id = a.p_user_id;
-  return org.id as string;
 }
 
 export async function demoRequest(path: string, init: RequestInit): Promise<unknown> {
@@ -190,12 +271,12 @@ export async function demoRequest(path: string, init: RequestInit): Promise<unkn
   if (rawPath.startsWith("/rpc/")) {
     const fn = rawPath.slice(5);
     const args = (body ?? {}) as Record<string, unknown>;
-    if (fn === "search_ngos") return search(s, args);
-    if (fn === "claim_organization") return claim(s, args);
+    if (fn === "search_ngos") return searchNgos(s, args);
+    if (fn === "search_registry") return searchRegistry(s, args);
     throw new DbError(`Unknown function ${fn}`, 404);
   }
 
-  const table = rawPath.slice(1) as keyof Store;
+  const table = rawPath.slice(1) as Table;
   if (!(table in s)) throw new DbError(`Unknown table ${table}`, 404);
   const matches = matcher(params);
 
@@ -213,24 +294,22 @@ export async function demoRequest(path: string, init: RequestInit): Promise<unkn
     const created: Row[] = [];
     for (const r of incoming) {
       const row: Row = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...DEFAULTS[table], ...r };
-      checkUnique(s, table, row);
+      checkUnique([...s[table], ...created], table, row);
       created.push(row);
     }
     s[table].push(...created);
-    if (table === "endorsements") for (const r of created) syncPeer(s, r.endorsed_id as string);
     return returning ? created : null;
   }
 
   if (method === "PATCH") {
     const rows = s[table].filter(matches);
+    for (const r of rows) checkUnique(s[table], table, { ...r, ...(body as Row) }, r);
     for (const r of rows) Object.assign(r, body as Row, { updated_at: new Date().toISOString() });
     return rows.map((r) => embed(s, table, r));
   }
 
   if (method === "DELETE") {
-    const gone = s[table].filter(matches);
-    (s[table] as Row[]) = s[table].filter((r) => !matches(r));
-    if (table === "endorsements") for (const r of gone) syncPeer(s, r.endorsed_id as string);
+    s[table] = s[table].filter((r) => !matches(r));
     return null;
   }
 

@@ -1,0 +1,57 @@
+-- Checks for 0003. Runs on a throwaway database after every migration has run twice.
+do $$
+declare
+  rec uuid;
+  org uuid;
+  hits int;
+begin
+  insert into registry_records (source, source_id, name, city, state_name, ngo_type, email)
+  values ('darpan', 'CHECK/1', 'Check Aarogya Trust', 'Jaipur', 'Rajasthan', 'Trust', 'a@example.org')
+  returning id into rec;
+
+  select count(*) into hits from search_registry('aarogya');
+  if hits <> 1 then raise exception 'search_registry found % rows, expected 1', hits; end if;
+
+  select count(*) into hits from search_registry('a');
+  if hits <> 0 then raise exception 'search_registry answered a one-letter query'; end if;
+
+  select count(*) into hits from search_registry('%');
+  if hits <> 0 then raise exception 'search_registry treated %% as a wildcard'; end if;
+
+  insert into organizations (legal_name, display_name, entity_type, registry_record_id, mission)
+  values ('Check Aarogya Trust', 'Aarogya', 'trust', rec, 'Our own words') returning id into org;
+
+  begin
+    insert into organizations (legal_name, display_name, entity_type, registry_record_id)
+    values ('Check Aarogya Trust', 'Copy', 'trust', rec);
+    raise exception 'a second listing of one record was accepted';
+  exception when unique_violation then null;
+  end;
+
+  -- Unconfirmed: shown with the registered name and no mission.
+  select count(*) into hits from search_ngos(p_query => 'aarogya') s
+   where s.display_name = 'Check Aarogya Trust' and s.mission is null and not s.contact_confirmed;
+  if hits <> 1 then raise exception 'unconfirmed listing not shown as record facts only'; end if;
+
+  -- Its own words are not searchable until confirmed.
+  select count(*) into hits from search_ngos(p_query => 'own words');
+  if hits <> 0 then raise exception 'unconfirmed mission was searchable'; end if;
+
+  update organizations set contact_confirmed_at = now(), contact_confirmed_via = 'team', open_to = '{volunteers}' where id = org;
+  select count(*) into hits from search_ngos(p_open_to => '{volunteers}') s where s.display_name = 'Aarogya';
+  if hits <> 1 then raise exception 'confirmed listing not found by open_to'; end if;
+
+  -- No record and no confirmation: hidden.
+  insert into organizations (legal_name, display_name, entity_type) values ('Check Hidden Trust', 'Hidden', 'trust');
+  select count(*) into hits from search_ngos(p_query => 'hidden');
+  if hits <> 0 then raise exception 'a listing with no record and no confirmation was shown'; end if;
+
+  begin
+    update organizations set open_to = '{money}' where id = org;
+    raise exception 'an unknown open_to tag was accepted';
+  exception when check_violation then null;
+  end;
+
+  delete from organizations where legal_name like 'Check %';
+  delete from registry_records where source_id = 'CHECK/1';
+end $$;

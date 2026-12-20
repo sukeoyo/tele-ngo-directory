@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { contactSchema, endorseSchema, searchSchema } from "@tele/shared";
-import type { NgoProfile, NgoSummary, SearchResponse, VerificationSummary } from "@tele/shared";
+import type { NgoSummary, SearchResponse } from "@tele/shared";
 import type { Env } from "../env.js";
 import { DbError, eq, insert, remove, rpc, select } from "../lib/db.js";
 import { cacheGet, cacheSet, rateLimit } from "../lib/redis.js";
 import { canContact, getViewer } from "../lib/auth.js";
+import { isPublic, loadOrgRow, toProfile } from "../lib/profile.js";
 
 export const ngos = new Hono<{ Bindings: Env }>();
 
@@ -15,9 +16,10 @@ ngos.get("/", async (c) => {
   const parsed = searchSchema.safeParse({
     q: url.searchParams.get("q") ?? undefined,
     sectors: url.searchParams.getAll("sectors").filter(Boolean),
-    state: url.searchParams.get("state") ?? undefined,
-    district: url.searchParams.get("district") ?? undefined,
-    verified_only: url.searchParams.get("verified_only") === "true",
+    open_to: url.searchParams.getAll("open_to").filter(Boolean),
+    state: url.searchParams.get("state") || undefined,
+    verified_ngo: url.searchParams.get("verified_ngo") ?? undefined,
+    confirmed: url.searchParams.get("confirmed") ?? undefined,
     limit: Number(url.searchParams.get("limit") ?? 20),
     offset: Number(url.searchParams.get("offset") ?? 0),
   });
@@ -29,9 +31,10 @@ ngos.get("/", async (c) => {
   const cacheKey = `search:${JSON.stringify({
     q: input.q ?? "",
     s: [...(input.sectors ?? [])].sort(),
+    t: [...(input.open_to ?? [])].sort(),
     st: input.state ?? "",
-    d: input.district ?? "",
-    v: input.verified_only,
+    v: input.verified_ngo,
+    c: input.confirmed,
     l: input.limit,
     o: input.offset,
   })}`;
@@ -41,9 +44,10 @@ ngos.get("/", async (c) => {
   const rows = await rpc<SearchRow[]>(c.env, "search_ngos", {
     p_query: input.q ?? null,
     p_sectors: input.sectors?.length ? input.sectors : null,
+    p_open_to: input.open_to?.length ? input.open_to : null,
     p_state: input.state ?? null,
-    p_district: input.district ?? null,
-    p_verified_only: input.verified_only,
+    p_verified_ngo: input.verified_ngo,
+    p_confirmed: input.confirmed,
     p_limit: input.limit,
     p_offset: input.offset,
   });
@@ -58,95 +62,28 @@ ngos.get("/", async (c) => {
   return c.json(response);
 });
 
-interface ProfileRow {
-  id: string;
-  display_name: string;
-  legal_name: string;
-  mission: string | null;
-  website: string | null;
-  year_established: number | null;
-  entity_type: NgoProfile["entity_type"];
-  registration_number: string | null;
-  darpan_id: string | null;
-  state_code: string | null;
-  district: string | null;
-  operates_pan_india: boolean;
-  status: NgoProfile["status"];
-  open_to_contact: boolean;
-  owner_id: string | null;
-  contact_email: string;
-  contact_person: string | null;
-  contact_phone: string | null;
-  organization_sectors: { sector_slug: string }[];
-  verifications: VerificationSummary[];
-  endorsements: {
-    id: string;
-    endorser_id: string;
-    note: string | null;
-    created_at: string;
-    endorser: { display_name: string } | null;
-  }[];
-}
-
-const PROFILE_SELECT =
-  "id,display_name,legal_name,mission,website,year_established,entity_type,registration_number," +
-  "darpan_id,state_code,district,operates_pan_india,status,open_to_contact,owner_id," +
-  "contact_email,contact_person,contact_phone," +
-  "organization_sectors(sector_slug)," +
-  "verifications(check_type,status,checked_at,expires_at)," +
-  "endorsements!endorsed_id(id,endorser_id,note,created_at,endorser:organizations!endorser_id(display_name))";
-
 ngos.get("/:id", async (c) => {
-  const id = c.req.param("id");
   const viewer = await getViewer(c);
-
-  const rows = await select<ProfileRow[]>(
-    c.env,
-    "organizations",
-    `id=${eq(id)}&select=${PROFILE_SELECT}`,
-  );
-  const row = rows[0];
-  const isOwner = Boolean(viewer && row && (row.owner_id === viewer.user_id || viewer.org?.id === row.id));
-  if (!row || (!isOwner && !["active", "flagged"].includes(row.status))) {
-    return c.json({ error: "Not found" }, 404);
-  }
-
-  const verified = canContact(viewer);
-  const isSelf = viewer?.org?.id === row.id;
-  const contactVisible = isOwner || (verified && row.open_to_contact && !isSelf);
-  const hasEndorsed = Boolean(viewer?.org && row.endorsements.some((e) => e.endorser_id === viewer.org!.id));
-
-  const { owner_id, contact_email, contact_person, contact_phone, organization_sectors, endorsements, verifications, ...rest } = row;
-
-  const profile: NgoProfile = {
-    ...rest,
-    sectors: organization_sectors.map((s) => s.sector_slug).sort(),
-    verifications: isOwner ? verifications : verifications.filter((v) => v.status === "verified"),
-    endorsements: endorsements.map((e) => ({
-      id: e.id,
-      endorser_id: e.endorser_id,
-      endorser_name: e.endorser?.display_name ?? "An organisation",
-      note: e.note,
-      created_at: e.created_at,
-    })),
-    contact_visible: contactVisible,
-    ...(contactVisible ? { contact_email, contact_person: contact_person ?? undefined, contact_phone: contact_phone ?? undefined } : {}),
-    viewer: {
-      signed_in: Boolean(viewer),
-      can_contact: verified && !isSelf && row.open_to_contact,
-      can_endorse: verified && !isSelf,
-      has_endorsed: hasEndorsed,
-      is_owner: isOwner,
-    },
-  };
-  return c.json(profile);
+  const row = await loadOrgRow(c.env, c.req.param("id"));
+  if (!row || (!isPublic(row) && viewer?.org?.id !== row.id)) return c.json({ error: "Not found" }, 404);
+  return c.json(await toProfile(c.env, row, viewer));
 });
+
+/** Both sides need a confirmed contact before they can reach each other. */
+async function reachableTarget(env: Env, id: string) {
+  const rows = await select<{ id: string; open_to_contact: boolean; status: string; contact_confirmed_at: string | null }[]>(
+    env,
+    "organizations",
+    `id=${eq(id)}&select=id,open_to_contact,status,contact_confirmed_at`,
+  );
+  return rows[0] ?? null;
+}
 
 ngos.post("/:id/contact", async (c) => {
   const viewer = await getViewer(c);
   if (!viewer) return c.json({ error: "Sign in to contact organisations." }, 401);
   if (!canContact(viewer)) {
-    return c.json({ error: "Only PAN-verified organisations can send collaboration requests." }, 403);
+    return c.json({ error: "Confirm your contact before you send requests." }, 403);
   }
 
   const toId = c.req.param("id");
@@ -160,13 +97,9 @@ ngos.post("/:id/contact", async (c) => {
     return c.json({ error: "Some details need fixing", issues: parsed.error.issues }, 400);
   }
 
-  const target = await select<{ id: string; open_to_contact: boolean; status: string }[]>(
-    c.env,
-    "organizations",
-    `id=${eq(toId)}&select=id,open_to_contact,status`,
-  );
-  const org = target[0];
-  if (!org || !["active", "flagged"].includes(org.status)) return c.json({ error: "Not found" }, 404);
+  const org = await reachableTarget(c.env, toId);
+  if (!org || org.status !== "active") return c.json({ error: "Not found" }, 404);
+  if (!org.contact_confirmed_at) return c.json({ error: "This NGO has not confirmed its contact yet." }, 403);
   if (!org.open_to_contact) return c.json({ error: "This organisation is not accepting requests." }, 403);
 
   const [request] = await insert<{ id: string }[]>(c.env, "collaboration_requests", {
@@ -181,10 +114,13 @@ ngos.post("/:id/contact", async (c) => {
 ngos.post("/:id/endorse", async (c) => {
   const viewer = await getViewer(c);
   if (!viewer) return c.json({ error: "Sign in to endorse organisations." }, 401);
-  if (!canContact(viewer)) return c.json({ error: "Only PAN-verified organisations can endorse." }, 403);
+  if (!canContact(viewer)) return c.json({ error: "Confirm your contact before you endorse." }, 403);
 
   const endorsedId = c.req.param("id");
   if (endorsedId === viewer.org.id) return c.json({ error: "You cannot endorse your own organisation." }, 400);
+  const target = await reachableTarget(c.env, endorsedId);
+  if (!target || target.status !== "active") return c.json({ error: "Not found" }, 404);
+  if (!target.contact_confirmed_at) return c.json({ error: "This NGO has not confirmed its contact yet." }, 403);
 
   const parsed = endorseSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) return c.json({ error: "Note is too long", issues: parsed.error.issues }, 400);
