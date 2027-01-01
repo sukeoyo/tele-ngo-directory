@@ -18,3 +18,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-migrations.sh

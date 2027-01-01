@@ -2,19 +2,28 @@
   "name": "tele-ngo-directory",
   "private": true,
   "version": "0.2.0",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev:api": "npm run dev --workspace @tele/api",
     "dev:web": "npm run dev --workspace @tele/web",
     "dev": "npm run dev:api & npm run dev:web; wait",
     "build": "npm run build --workspace @tele/web",
-    "deploy:api": "npm run deploy --workspace @tele/api",
-    "seed": "node --experimental-strip-types --no-warnings scripts/seed.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --experimental-strip-types --no-warnings --test scripts/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs && vitest run",
+    "deploy": "npm run build && wrangler deploy",
+    "check:sql": "bash scripts/check-migrations.sh",
+    "import:registry": "node scripts/import-registry.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.6.3"
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^5.6.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

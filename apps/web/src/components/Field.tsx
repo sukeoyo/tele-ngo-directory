@@ -5,16 +5,16 @@ interface Props {
   label: string;
   hint?: string;
   error?: string;
-  required?: boolean;
+  optional?: boolean;
   children: ReactNode;
 }
 
-export function Field({ id, label, hint, error, required, children }: Props) {
+export function Field({ id, label, hint, error, optional, children }: Props) {
   return (
     <div className={error ? "field has-error" : "field"}>
       <label htmlFor={id}>
         {label}
-        {required && <span aria-hidden="true"> *</span>}
+        {optional && <span className="muted"> (optional)</span>}
       </label>
       {hint && (
         <p className="hint" id={`${id}-hint`}>

@@ -1,37 +1,34 @@
 import { Route, Routes } from "react-router-dom";
-import { Masthead } from "./components/Masthead.js";
-import { useAuth } from "./lib/auth.js";
-import { DirectoryPage } from "./pages/DirectoryPage.js";
-import { NgoPage } from "./pages/NgoPage.js";
-import { RegisterPage } from "./pages/RegisterPage.js";
-import { SignInPage } from "./pages/SignInPage.js";
-import { DashboardPage } from "./pages/DashboardPage.js";
+import { AppShell } from "./components/AppShell.js";
+import { InvitePage } from "./pages/InvitePage.js";
+import { JoinPage } from "./pages/JoinPage.js";
+import { ListPage } from "./pages/ListPage.js";
+import { MyNgoPage } from "./pages/MyNgoPage.js";
 import { NotFoundPage } from "./pages/NotFoundPage.js";
+import { PrivacyPage } from "./pages/PrivacyPage.js";
+import { ReferPage } from "./pages/ReferPage.js";
+import { RequestsPage } from "./pages/RequestsPage.js";
+import { SearchPage } from "./pages/SearchPage.js";
+import { SignInPage } from "./pages/SignInPage.js";
+import { TermsPage } from "./pages/TermsPage.js";
 
 export function App() {
-  const { demo } = useAuth();
   return (
-    <>
-      {demo && (
-        <div className="demo-bar" role="note">
-          Demo mode: sample data held in memory, reset when the API restarts. Nothing is emailed.
-        </div>
-      )}
-      <Masthead />
+    <AppShell>
       <Routes>
-        <Route path="/" element={<DirectoryPage />} />
-        <Route path="/ngo/:id" element={<NgoPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/" element={<SearchPage />} />
+        <Route path="/ngo/:id" element={<SearchPage />} />
+        <Route path="/list" element={<ListPage />} />
+        <Route path="/join/:code" element={<JoinPage />} />
+        <Route path="/invite/:token" element={<InvitePage />} />
+        <Route path="/my-ngo" element={<MyNgoPage />} />
+        <Route path="/requests" element={<RequestsPage />} />
+        <Route path="/refer" element={<ReferPage />} />
         <Route path="/sign-in" element={<SignInPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-      <footer className="footer">
-        <div className="inner">
-          <span>Tele-Upchaar NGO Directory</span>
-          <span>Verified against PAN records. Contact details are shared only between verified organisations.</span>
-        </div>
-      </footer>
-    </>
+    </AppShell>
   );
 }
