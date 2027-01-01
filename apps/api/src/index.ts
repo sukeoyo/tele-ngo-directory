@@ -52,7 +52,8 @@ app.notFound((c) => c.json({ error: "Not found" }, 404));
 
 app.onError((err, c) => {
   if (err instanceof DbError) {
-    console.error("db error", err.message, err.detail);
+    // Postgres messages and details can quote a row's contact details, so log only the codes.
+    console.error("db error", err.status, err.code);
     return c.json({ error: "Something went wrong reading the directory." }, 502);
   }
   console.error("unhandled", err);
