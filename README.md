@@ -147,7 +147,7 @@ Cloudflare creates the `directory.teleupchaar.com` record on the first deploy.
 
 Until `SUPABASE_URL` is set, the deployed API answers every `/api` request with 503, because demo mode lets anyone sign in as anyone. Only `npm run dev` turns demo mode on.
 
-There is one environment: demo mode on a laptop, and production. Check a new migration with `npm run check:sql` before you run it in the production SQL editor.
+There is one environment: demo mode on a laptop, and production. Check a new migration with `npm run check:sql` before you merge it: Supabase is linked to this repo and applies new migrations when `main` changes.
 
 ## Security model
 
