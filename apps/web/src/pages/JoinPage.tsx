@@ -4,7 +4,6 @@ import type { JoinInfo } from "@tele/shared";
 import { getJoin } from "../lib/api.js";
 import { saveReferral } from "../lib/draft.js";
 import { Topbar } from "../components/AppShell.js";
-import { CheckIcon } from "../components/Icons.js";
 
 /** Why a referral link cannot be used, for a person who opened or used it. */
 export const REASONS: Record<Exclude<JoinInfo["status"], "ok">, string> = {
@@ -36,15 +35,10 @@ export function JoinPage() {
         {!info && <p className="muted">Checking the link…</p>}
         {info?.status === "ok" && (
           <div className="card stack">
-            <span className="label label-verified" style={{ alignSelf: "flex-start" }}>
-              <CheckIcon size={12} /> Invited by {info.referrer}
-            </span>
             <h1>{info.referrer} invited your NGO to the Tele-Upchaar NGO Directory</h1>
             <p className="muted">
-              The directory helps NGOs find each other and work together. Because {info.referrer} invited you, your contact is confirmed as soon
-              as you finish, and other NGOs can reach you straight away.
+              NGOs use the directory to find each other and work together. With this invite, your contact is confirmed as soon as you publish.
             </p>
-            <p className="muted">It takes about five minutes. You will need a short description of your work.</p>
             <div>
               <Link to="/list" className="btn btn-primary">
                 List your NGO

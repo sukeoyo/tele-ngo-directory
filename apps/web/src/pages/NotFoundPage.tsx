@@ -8,10 +8,7 @@ export function NotFoundPage() {
         <strong>Not found</strong>
       </Topbar>
       <main className="page page-narrow">
-        <h1>Page not found</h1>
-        <p className="muted" style={{ margin: "6px 0 14px" }}>
-          That link does not go anywhere.
-        </p>
+        <h1 style={{ marginBottom: 14 }}>Page not found</h1>
         <Link className="btn" to="/">
           Back to the directory
         </Link>

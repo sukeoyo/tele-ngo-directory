@@ -38,7 +38,7 @@ export function FeedbackDialog({ onClose, listing }: { onClose: () => void; list
           <Field id="fb-message" label={listing ? "What is wrong with this listing?" : "What should we know?"}>
             <textarea id="fb-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} required />
           </Field>
-          <Field id="fb-reply" label="Where can we reply?" optional hint="An email or phone number.">
+          <Field id="fb-reply" label="Your email or phone, for a reply" optional>
             <input id="fb-reply" value={reply} onChange={(e) => setReply(e.target.value)} maxLength={120} />
           </Field>
           {(state === "failed" || !formsEnabled) && (

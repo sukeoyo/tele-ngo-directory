@@ -38,7 +38,7 @@ export function NoListing({ title }: { title: string }) {
         ) : (
           <div className="card stack">
             <h1>No listing yet</h1>
-            <p className="muted">This account does not belong to an NGO on the directory. List yours, or open the teammate link a colleague sent you.</p>
+            <p className="muted">List your NGO, or open the teammate link a colleague sent you.</p>
             <div>
               <Link className="btn btn-primary" to="/list">
                 List your NGO
@@ -134,12 +134,7 @@ function ConfirmCard({ org, onConfirmed }: { org: MyOrg; onConfirmed: () => void
   return (
     <section className="card card-highlight">
       <div className="card-head">
-        <div>
-          <h2>Confirm your contact</h2>
-          <p className="muted small">
-            Until you do, others see only the facts from the government record, and you cannot see other NGOs' contact details.
-          </p>
-        </div>
+        <h2>Confirm your contact</h2>
       </div>
       {message && <p className={`notice is-${message.tone}`}>{message.text}</p>}
 
@@ -149,7 +144,7 @@ function ConfirmCard({ org, onConfirmed }: { org: MyOrg; onConfirmed: () => void
           <div className="body">
             <strong>Get a code at the email on your Darpan record</strong>
             <p className="muted small">
-              We send a code to {org.darpan_email_masked}. If that inbox belongs to your founder or office, ask them to pass the code on.
+              It goes to {org.darpan_email_masked}. If that is not your inbox, ask whoever reads it for the code.
             </p>
             {!sentTo ? (
               <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} disabled={busy} onClick={() => void send()}>
@@ -177,7 +172,7 @@ function ConfirmCard({ org, onConfirmed }: { org: MyOrg; onConfirmed: () => void
         <PhoneIcon />
         <div className="body">
           <strong>Talk to the Tele-Upchaar team</strong>
-          <p className="muted small">A short call, and we confirm you. Write to us with a number we can call.</p>
+          <p className="muted small">Email us a number, and we confirm you on a short call.</p>
           <a
             className="btn btn-sm"
             style={{ marginTop: 8 }}

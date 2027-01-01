@@ -295,7 +295,7 @@ function RequestDialog({ ngo, onClose }: { ngo: NgoProfile; onClose: () => void 
           <Field id="req-subject" label="Subject" error={errors.subject}>
             <input id="req-subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={140} />
           </Field>
-          <Field id="req-message" label="Message" hint="What you have in mind, and how to reach you." error={errors.message}>
+          <Field id="req-message" label="Message" error={errors.message}>
             <textarea id="req-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} />
           </Field>
           <div className="row">

@@ -35,13 +35,6 @@ export function ReferPage() {
         <strong>Refer an NGO</strong>
       </Topbar>
       <main className="page">
-        <div className="page-head">
-          <div>
-            <h1>Refer an NGO</h1>
-            <p>Send your link to NGOs you know and trust. Their contact is confirmed as soon as they list themselves.</p>
-          </div>
-        </div>
-
         {!ref ? (
           <div className="card stack">
             <p>You can refer other NGOs once your own contact is confirmed.</p>
@@ -65,7 +58,7 @@ export function ReferPage() {
               )}
               <ShareButton url={ref.url} text={`${org.display_name} invites you to list your NGO on the Tele-Upchaar NGO Directory:`} />
               <p className="small muted" style={{ marginTop: 10 }}>
-                Your NGO's name shows as "Referred by {org.display_name}" on every listing that joins through it. Only send it to NGOs you can vouch for.
+                Only send it to NGOs you can vouch for. Their contact is confirmed at once, and their listing shows "Referred by {org.display_name}".
               </p>
             </section>
 

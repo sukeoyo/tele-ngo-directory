@@ -96,7 +96,7 @@ export function ListPage() {
       <Shell>
         <div className="card stack">
           <h1>You already belong to {me.org.display_name}</h1>
-          <p className="muted">One account belongs to one NGO. To list another NGO, sign in with a different email.</p>
+          <p className="muted">To list another NGO, sign in with a different email.</p>
           <div>
             <Link className="btn btn-primary" to="/my-ngo">
               Go to My NGO
@@ -139,7 +139,7 @@ export function ListPage() {
             ) : (
               <div style={{ maxWidth: 360 }}>
                 <p className="small muted" style={{ marginBottom: 10 }}>
-                  Sign in to publish. You will use it to edit the listing and read requests.
+                  Sign in to publish.
                 </p>
                 {consents.adult && consents.contact ? (
                   <SignInOptions redirectTo="/list?publish=1" googleLabel="Publish with Google" onSignedIn={() => navigate("/list?publish=1")} />
@@ -224,11 +224,7 @@ function FindStep({ draft, setDraft, errors, invited }: StepProps & { invited: b
     const setManual = (patch: Partial<NonNullable<Draft["manual"]>>) => setDraft({ manual: { ...m, ...patch } });
     return (
       <div>
-        <h2 style={{ marginBottom: 4 }}>Add your NGO</h2>
-        <p className="muted small" style={{ marginBottom: 16 }}>
-          Your listing stays hidden from search until your contact is confirmed. An invite from an NGO on the directory, or a short call with the
-          Tele-Upchaar team, confirms it.
-        </p>
+        <h2 style={{ marginBottom: 16 }}>Add your NGO</h2>
         <Field id="m-name" label="Registered name" hint="As it appears on your registration certificate." error={errors["manual.legal_name"]}>
           <input id="m-name" value={m.legal_name} onChange={(e) => setManual({ legal_name: e.target.value })} />
         </Field>
@@ -256,6 +252,11 @@ function FindStep({ draft, setDraft, errors, invited }: StepProps & { invited: b
         <Field id="m-city" label="City or town" optional>
           <input id="m-city" value={m.city} onChange={(e) => setManual({ city: e.target.value })} />
         </Field>
+        {!invited && (
+          <p className="notice is-info">
+            Your listing stays hidden from search until an NGO on the directory invites you, or the Tele-Upchaar team confirms you on a call.
+          </p>
+        )}
         <button type="button" className="link-btn small" onClick={() => setDraft({ manual: null })}>
           Search the government records again
         </button>
@@ -265,11 +266,8 @@ function FindStep({ draft, setDraft, errors, invited }: StepProps & { invited: b
 
   return (
     <div>
-      <h2 style={{ marginBottom: 4 }}>Find your NGO</h2>
-      <p className="muted small" style={{ marginBottom: 16 }}>
-        Type its registered name. We search NGO Darpan, the government's list of NGOs, so you do not have to type the details.
-      </p>
-      <Field id="find" label="NGO name" error={errors.registry_record_id}>
+      <h2 style={{ marginBottom: 16 }}>Find your NGO</h2>
+      <Field id="find" label="Registered name" error={errors.registry_record_id}>
         <div className="search-box" style={{ maxWidth: "none" }}>
           <SearchIcon />
           <input
@@ -329,7 +327,7 @@ function FindStep({ draft, setDraft, errors, invited }: StepProps & { invited: b
       )}
 
       <p className="small" style={{ marginTop: 14 }}>
-        Not in the list?{" "}
+        Not in the government records?{" "}
         <button
           type="button"
           className="link-btn"
@@ -346,13 +344,13 @@ function DetailsStep({ draft, setDraft, errors }: StepProps) {
   return (
     <div>
       <h2 style={{ marginBottom: 16 }}>Your details</h2>
-      <Field id="d-name" label="Name to show" hint="What people call your NGO. It can be shorter than the registered name." error={errors.display_name}>
+      <Field id="d-name" label="Name to show" hint="It can be shorter than the registered name." error={errors.display_name}>
         <input id="d-name" value={draft.display_name} onChange={(e) => setDraft({ display_name: e.target.value })} maxLength={120} />
       </Field>
-      <Field id="d-mission" label="What your NGO does" hint="Two or three sentences: who you work with, where, and how." error={errors.mission}>
+      <Field id="d-mission" label="What your NGO does" hint="Who you work with, where, and how." error={errors.mission}>
         <textarea id="d-mission" value={draft.mission} onChange={(e) => setDraft({ mission: e.target.value })} maxLength={1200} />
       </Field>
-      <Field id="d-web" label="Website or social page" optional error={errors.website} hint="Start with https://">
+      <Field id="d-web" label="Website or social page" optional error={errors.website}>
         <input id="d-web" type="url" value={draft.website} onChange={(e) => setDraft({ website: e.target.value })} placeholder="https://" />
       </Field>
     </div>
@@ -370,7 +368,6 @@ function WorkStep({ draft, setDraft, errors }: StepProps) {
       </div>
       <div className="field">
         <span className="field-label">You are open to</span>
-        <p className="hint">Other NGOs filter by these.</p>
         <Picker options={OPEN_TO} value={draft.open_to} onChange={(open_to) => setDraft({ open_to })} label="You are open to" />
       </div>
       {draft.open_to.includes("other") && (
@@ -391,10 +388,7 @@ function ContactStep({ draft, setDraft, errors }: StepProps) {
   const teammate = draft.contact_mode === "teammate";
   return (
     <div>
-      <h2 style={{ marginBottom: 4 }}>Contact person</h2>
-      <p className="muted small" style={{ marginBottom: 14 }}>
-        Other NGOs reach your NGO through this person. Only NGOs whose contacts are confirmed see these details.
-      </p>
+      <h2 style={{ marginBottom: 16 }}>Contact person</h2>
       <div className="picker" role="radiogroup" aria-label="Who is the contact" style={{ marginBottom: 16 }}>
         <button type="button" className="pick" role="radio" aria-checked={!teammate} aria-pressed={!teammate} onClick={() => setDraft({ contact_mode: "me" })}>
           Me
@@ -428,6 +422,9 @@ function ContactStep({ draft, setDraft, errors }: StepProps) {
           Use the same number for WhatsApp
         </button>
       )}
+      <p className="small muted" style={{ marginTop: 10 }}>
+        Only NGOs whose contacts are confirmed see these details.
+      </p>
     </div>
   );
 }
@@ -513,23 +510,19 @@ function Done({ result, draft }: { result: PublishResponse; draft: Draft }) {
   return (
     <Shell>
       <div className="card stack">
-        <span className="label label-verified" style={{ alignSelf: "flex-start" }}>
-          <CheckIcon size={12} /> Published
-        </span>
         <h1>{draft.display_name} is on the directory</h1>
         {result.referral_status && result.referral_status !== "ok" && (
           <p className="notice is-error">Your invite link did not confirm your contact. {REASONS[result.referral_status]}</p>
         )}
         {result.contact_confirmed ? (
-          <p className="muted">Your contact is confirmed. Other NGOs can now see your details and reach you, and you can reach them.</p>
+          <p className="muted">Your contact is confirmed, so other NGOs can reach you.</p>
         ) : draft.record ? (
           <p className="muted">
-            Next, confirm your contact. Until then, others see only the facts from the government record, and you cannot see other NGOs' contact
-            details.
+            Until you confirm your contact, others see only your government record, and you cannot see their contact details.
           </p>
         ) : (
           <p className="muted">
-            Next, confirm your contact. Until then, your listing is hidden from search, and you cannot see other NGOs' contact details.
+            Until you confirm your contact, your listing is hidden from search, and you cannot see other NGOs' contact details.
           </p>
         )}
         {wantsTeammate && (

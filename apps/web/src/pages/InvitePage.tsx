@@ -57,10 +57,12 @@ export function InvitePage() {
         )}
         {info && (
           <div className="card">
-            <h1 style={{ marginBottom: 6 }}>Become the contact for {info.org_name}</h1>
-            <p className="muted" style={{ marginBottom: 16 }}>
-              {info.invited_by ? `${info.invited_by} invited you. ` : ""}NGOs on the directory will reach {info.org_name} through you.
-            </p>
+            <h1 style={{ marginBottom: 14 }}>Become the contact for {info.org_name}</h1>
+            {info.invited_by && (
+              <p className="muted" style={{ marginBottom: 16 }}>
+                {info.invited_by} invited you.
+              </p>
+            )}
             {!session ? (
               <SignInOptions redirectTo={`/invite/${inviteToken}`} />
             ) : (

@@ -11,12 +11,7 @@ export function SignInPage() {
       </Topbar>
       <main className="page page-narrow">
         <div className="card">
-          <div className="page-head" style={{ marginBottom: 14 }}>
-            <div>
-              <h1>Sign in</h1>
-              <p>For NGOs already on the directory.</p>
-            </div>
-          </div>
+          <h1 style={{ marginBottom: 14 }}>Sign in</h1>
           <SignInOptions redirectTo="/my-ngo" onSignedIn={() => navigate("/my-ngo")} />
         </div>
         <p className="muted small" style={{ marginTop: 14 }}>
